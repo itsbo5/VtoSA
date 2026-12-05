@@ -1,0 +1,369 @@
+{
+  "ShaderRoles": [
+    {
+      "Match": "vehglass",
+      "Role": "Glass"
+    },
+    {
+      "Match": "vehicle_tire",
+      "Role": "Tire"
+    },
+    {
+      "Match": "licenseplate",
+      "Role": "Plate"
+    },
+    {
+      "Match": "lightsemissive",
+      "Role": "Lights"
+    },
+    {
+      "Match": "vehicle_lights",
+      "Role": "Lights"
+    },
+    {
+      "Match": "dash_emissive",
+      "Role": "Dash"
+    },
+    {
+      "Match": "vehicle_paint2",
+      "Role": "Paint2"
+    },
+    {
+      "Match": "vehicle_paint3",
+      "Role": "Paint3"
+    },
+    {
+      "Match": "vehicle_paint4",
+      "Role": "Paint4"
+    },
+    {
+      "Match": "vehicle_paint",
+      "Role": "Paint1"
+    },
+    {
+      "Match": "chrome",
+      "Role": "Chrome"
+    },
+    {
+      "Match": "vehicle_decal",
+      "Role": "Decal"
+    },
+    {
+      "Match": "vehicle_badges",
+      "Role": "Decal"
+    },
+    {
+      "Match": "vehicle_interior",
+      "Role": "Interior"
+    },
+    {
+      "Match": "vehicle_mesh",
+      "Role": "Default"
+    },
+    {
+      "Match": "vehicle_detail",
+      "Role": "Default"
+    }
+  ],
+  "Roles": {
+    "Default": {
+      "MarkerColor": null,
+      "Alpha": 255,
+      "ClearGenericTexture": false,
+      "Reflection": 0.5,
+      "Specular": 0.05,
+      "EnvMap": null,
+      "LockGeometry": false,
+      "DecimationImportance": 1,
+      "DecimationMinKeep": 0
+    },
+    "Paint1": {
+      "MarkerColor": {
+        "R": 60,
+        "G": 255,
+        "B": 0,
+        "A": 255
+      },
+      "Alpha": 255,
+      "ClearGenericTexture": true,
+      "Reflection": 0.5,
+      "Specular": 0.12,
+      "EnvMap": 0.35,
+      "LockGeometry": false,
+      "DecimationImportance": 1,
+      "DecimationMinKeep": 0.15
+    },
+    "Paint2": {
+      "MarkerColor": {
+        "R": 255,
+        "G": 0,
+        "B": 175,
+        "A": 255
+      },
+      "Alpha": 255,
+      "ClearGenericTexture": true,
+      "Reflection": 0.5,
+      "Specular": 0.12,
+      "EnvMap": 0.35,
+      "LockGeometry": false,
+      "DecimationImportance": 1,
+      "DecimationMinKeep": 0.15
+    },
+    "Paint3": {
+      "MarkerColor": {
+        "R": 0,
+        "G": 255,
+        "B": 255,
+        "A": 255
+      },
+      "Alpha": 255,
+      "ClearGenericTexture": true,
+      "Reflection": 0.5,
+      "Specular": 0.12,
+      "EnvMap": 0.35,
+      "LockGeometry": false,
+      "DecimationImportance": 1,
+      "DecimationMinKeep": 0.15
+    },
+    "Paint4": {
+      "MarkerColor": {
+        "R": 255,
+        "G": 0,
+        "B": 255,
+        "A": 255
+      },
+      "Alpha": 255,
+      "ClearGenericTexture": true,
+      "Reflection": 0.5,
+      "Specular": 0.12,
+      "EnvMap": 0.35,
+      "LockGeometry": false,
+      "DecimationImportance": 1,
+      "DecimationMinKeep": 0.15
+    },
+    "Chrome": {
+      "MarkerColor": null,
+      "Alpha": 255,
+      "ClearGenericTexture": false,
+      "Reflection": 0.5,
+      "Specular": 0.12,
+      "EnvMap": 0.6,
+      "LockGeometry": false,
+      "DecimationImportance": 1,
+      "DecimationMinKeep": 0
+    },
+    "Glass": {
+      "MarkerColor": null,
+      "Alpha": 110,
+      "ClearGenericTexture": false,
+      "Reflection": 0.5,
+      "Specular": 0.12,
+      "EnvMap": 0.5,
+      "LockGeometry": false,
+      "DecimationImportance": 2,
+      "DecimationMinKeep": 0.1
+    },
+    "Tire": {
+      "MarkerColor": null,
+      "Alpha": 255,
+      "ClearGenericTexture": false,
+      "Reflection": 0.5,
+      "Specular": 0.02,
+      "EnvMap": null,
+      "LockGeometry": false,
+      "DecimationImportance": 0.5,
+      "DecimationMinKeep": 0
+    },
+    "Interior": {
+      "MarkerColor": null,
+      "Alpha": 255,
+      "ClearGenericTexture": false,
+      "Reflection": 0.5,
+      "Specular": 0.03,
+      "EnvMap": null,
+      "LockGeometry": false,
+      "DecimationImportance": 0.35,
+      "DecimationMinKeep": 0
+    },
+    "Lights": {
+      "MarkerColor": null,
+      "Alpha": 255,
+      "ClearGenericTexture": false,
+      "Reflection": 0.5,
+      "Specular": 0.1,
+      "EnvMap": null,
+      "LockGeometry": false,
+      "DecimationImportance": 2,
+      "DecimationMinKeep": 0.35
+    },
+    "Decal": {
+      "MarkerColor": null,
+      "Alpha": 255,
+      "ClearGenericTexture": false,
+      "Reflection": 0.5,
+      "Specular": 0.1,
+      "EnvMap": null,
+      "LockGeometry": true,
+      "DecimationImportance": 1,
+      "DecimationMinKeep": 0
+    },
+    "Plate": {
+      "MarkerColor": null,
+      "Alpha": 255,
+      "ClearGenericTexture": false,
+      "Reflection": 0.5,
+      "Specular": 0.05,
+      "EnvMap": null,
+      "LockGeometry": true,
+      "DecimationImportance": 1,
+      "DecimationMinKeep": 0
+    },
+    "Dash": {
+      "MarkerColor": null,
+      "Alpha": 255,
+      "ClearGenericTexture": false,
+      "Reflection": 0.5,
+      "Specular": 0.03,
+      "EnvMap": null,
+      "LockGeometry": true,
+      "DecimationImportance": 1,
+      "DecimationMinKeep": 0
+    }
+  },
+  "HeadlightLeft": {
+    "R": 255,
+    "G": 175,
+    "B": 0,
+    "A": 255
+  },
+  "HeadlightRight": {
+    "R": 0,
+    "G": 255,
+    "B": 200,
+    "A": 255
+  },
+  "TaillightLeft": {
+    "R": 185,
+    "G": 255,
+    "B": 0,
+    "A": 255
+  },
+  "TaillightRight": {
+    "R": 255,
+    "G": 60,
+    "B": 0,
+    "A": 255
+  },
+  "BoneMap": {
+    "door_dside_f": [
+      "door_lf_dummy",
+      "door_lf_ok"
+    ],
+    "door_lf": [
+      "door_lf_dummy",
+      "door_lf_ok"
+    ],
+    "door_front_l": [
+      "door_lf_dummy",
+      "door_lf_ok"
+    ],
+    "door_pside_f": [
+      "door_rf_dummy",
+      "door_rf_ok"
+    ],
+    "door_rf": [
+      "door_rf_dummy",
+      "door_rf_ok"
+    ],
+    "door_front_r": [
+      "door_rf_dummy",
+      "door_rf_ok"
+    ],
+    "door_dside_r": [
+      "door_lr_dummy",
+      "door_lr_ok"
+    ],
+    "door_lr": [
+      "door_lr_dummy",
+      "door_lr_ok"
+    ],
+    "door_rear_l": [
+      "door_lr_dummy",
+      "door_lr_ok"
+    ],
+    "door_pside_r": [
+      "door_rr_dummy",
+      "door_rr_ok"
+    ],
+    "door_rr": [
+      "door_rr_dummy",
+      "door_rr_ok"
+    ],
+    "door_rear_r": [
+      "door_rr_dummy",
+      "door_rr_ok"
+    ],
+    "bump_front": [
+      "bump_front_dummy",
+      "bump_front_ok"
+    ],
+    "bump_rear": [
+      "bump_rear_dummy",
+      "bump_rear_ok"
+    ],
+    "bonnet": [
+      "bonnet_dummy",
+      "bonnet_ok"
+    ],
+    "hood": [
+      "bonnet_dummy",
+      "bonnet_ok"
+    ],
+    "boot": [
+      "boot_dummy",
+      "boot_ok"
+    ],
+    "trunk": [
+      "boot_dummy",
+      "boot_ok"
+    ],
+    "bumper_f": [
+      "bump_front_dummy",
+      "bump_front_ok"
+    ],
+    "bumper_r": [
+      "bump_rear_dummy",
+      "bump_rear_ok"
+    ],
+    "windscreen": [
+      "windscreen_dummy",
+      "windscreen_ok"
+    ],
+    "windscreen_f": [
+      "windscreen_dummy",
+      "windscreen_ok"
+    ],
+    "wing_lf": [
+      "wing_lf_dummy",
+      "wing_lf_ok"
+    ],
+    "wing_rf": [
+      "wing_rf_dummy",
+      "wing_rf_ok"
+    ]
+  },
+  "WheelMode": "CloneSingle",
+  "EmitDamageParts": true,
+  "SurfaceAmbient": 0.45,
+  "SurfaceSpecular": 1,
+  "SurfaceDiffuse": 1,
+  "EnvMapTexture": "vehicleenvmap128",
+  "SpecularTexture": "vehiclespecdot64",
+  "GlassFallbackTint": {
+    "R": 62,
+    "G": 72,
+    "B": 82,
+    "A": 255
+  },
+  "ReplaceModelId": 579
+}

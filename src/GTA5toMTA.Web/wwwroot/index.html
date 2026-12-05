@@ -1,0 +1,2020 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>GTA5toMTA — Asset Converter UI</title>
+  <style>
+    :root {
+      --bg: #0f1218;
+      --panel: #171c26;
+      --panel-2: #1e2533;
+      --border: #2a3345;
+      --text: #e8edf5;
+      --muted: #93a1b8;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --err: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 28px 20px 60px;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 22px;
+    }
+    h1 { margin: 0; font-size: 1.65rem; letter-spacing: -0.02em; }
+    .subtitle { color: var(--muted); font-size: 0.92rem; margin-top: 2px; }
+    .header-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .badge {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 1.1fr 1fr;
+      gap: 18px;
+    }
+    @media (max-width: 880px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+    }
+    .card h2 {
+      margin: 0 0 12px;
+      font-size: 1.05rem;
+      font-weight: 600;
+    }
+    .dropzone {
+      border: 2px dashed var(--border);
+      border-radius: 10px;
+      padding: 28px 16px;
+      text-align: center;
+      background: var(--panel-2);
+      transition: border-color 0.15s, background 0.15s;
+      cursor: pointer;
+    }
+    .dropzone.dragover {
+      border-color: var(--accent);
+      background: rgba(59, 130, 246, 0.08);
+    }
+    .dropzone p { margin: 6px 0; color: var(--muted); font-size: 0.9rem; }
+    .btn-row {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      flex-wrap: wrap;
+      margin-top: 12px;
+    }
+    button, .btn {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 9px 15px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    button:hover, .btn:hover { background: var(--accent-hover); }
+    button.secondary, .btn.secondary {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+    button.secondary:hover, .btn.secondary:hover { background: #263042; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .file-list {
+      margin-top: 14px;
+      max-height: 250px;
+      overflow-y: auto;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #12161f;
+    }
+    .file-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 7px 12px;
+      border-bottom: 1px solid #1e2430;
+      font-size: 0.84rem;
+    }
+    .file-item:last-child { border-bottom: none; }
+    .file-meta { color: var(--muted); font-size: 0.78rem; }
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 11px;
+    }
+    label {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+    input[type="text"], input[type="number"], select {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 7px;
+      padding: 7px 10px;
+      font-size: 0.87rem;
+    }
+    .checks {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px 12px;
+      margin-top: 12px;
+    }
+    .check-label {
+      flex-direction: row;
+      align-items: center;
+      gap: 7px;
+      color: var(--text);
+      font-size: 0.83rem;
+      cursor: pointer;
+    }
+    .convert-bar {
+      margin-top: 16px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .status-text { font-size: 0.88rem; color: var(--muted); }
+    .results-card { margin-top: 18px; display: none; }
+    .summary-pills {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    .pill {
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+    }
+    .pill.ok { color: var(--ok); border-color: rgba(34, 197, 94, 0.35); }
+    .pill.warn { color: var(--warn); border-color: rgba(245, 158, 11, 0.35); }
+    .pill.err { color: var(--err); border-color: rgba(239, 68, 68, 0.35); }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.85rem;
+    }
+    th, td {
+      text-align: start;
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th { color: var(--muted); font-weight: 600; }
+    .dl-links { display: flex; gap: 6px; flex-wrap: wrap; }
+    .dl-chip {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 4px 9px;
+      border-radius: 6px;
+      font-size: 0.77rem;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    .dl-chip:hover { border-color: var(--accent); }
+    .dl-chip.preview { color: #93c5fd; border-color: rgba(59, 130, 246, 0.45); }
+    .msg-warn { color: var(--warn); font-size: 0.79rem; margin-top: 3px; }
+    .msg-err { color: var(--err); font-size: 0.79rem; margin-top: 3px; }
+    .notice {
+      margin-top: 18px;
+      font-size: 0.8rem;
+      color: var(--muted);
+      text-align: center;
+    }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(5, 8, 14, 0.82);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+      padding: 20px;
+    }
+    .modal {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      width: min(820px, 100%);
+      padding: 16px;
+    }
+    .modal-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    #previewCanvas {
+      width: 100%;
+      height: 440px;
+      background: #0b0e14;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      display: block;
+      cursor: grab;
+    }
+    #previewCanvas:active { cursor: grabbing; }
+    .ed-card { margin-top: 18px; display: none; }
+    .ed-topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 10px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    .ed-toolbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .ed-toggle {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 5px 10px;
+      border-radius: 7px;
+      font-size: 0.78rem;
+      cursor: pointer;
+    }
+    .ed-toggle.active {
+      background: rgba(59, 130, 246, 0.22);
+      border-color: var(--accent);
+      color: #93c5fd;
+    }
+    .ed-layout {
+      display: grid;
+      grid-template-columns: 260px 1fr 300px;
+      gap: 12px;
+      min-height: 580px;
+    }
+    @media (max-width: 1120px) { .ed-layout { grid-template-columns: 1fr; } }
+    .ed-pane {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+    .ed-pane h3 { margin: 0 0 8px 0; font-size: 0.9rem; color: #e2e8f0; }
+    .ed-list {
+      flex: 1;
+      overflow-y: auto;
+      max-height: 495px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .ed-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 7px;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      font-size: 0.79rem;
+      cursor: pointer;
+      background: rgba(15, 20, 28, 0.5);
+    }
+    .ed-item:hover { border-color: #3b4a62; }
+    .ed-item.selected { border-color: var(--accent); background: rgba(59, 130, 246, 0.16); }
+    .ed-item.disabled { opacity: 0.45; }
+    .ed-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+    .ed-viewport-wrap {
+      position: relative;
+      background: #090d14;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      min-height: 560px;
+    }
+    #edGlCanvas, #edHudCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    #edHudCanvas { pointer-events: none; }
+    .ed-hud-bar {
+      position: absolute;
+      left: 10px;
+      bottom: 10px;
+      right: 10px;
+      display: flex;
+      justify-content: space-between;
+      pointer-events: none;
+      font-size: 0.75rem;
+      color: #cbd5e1;
+      text-shadow: 0 1px 3px #000;
+    }
+    .ed-sec {
+      border-top: 1px solid var(--border);
+      padding-top: 9px;
+      margin-top: 9px;
+    }
+    .ed-vec3 {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 5px;
+    }
+    .ed-vec3 input { width: 100%; padding: 4px 6px; font-size: 0.78rem; }
+    .ed-mat-list {
+      max-height: 210px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .ed-mat-card {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px;
+      border-radius: 7px;
+      background: #0f141c;
+      border: 1px solid var(--border);
+      font-size: 0.76rem;
+    }
+    .ed-tex-thumb {
+      width: 36px;
+      height: 36px;
+      border-radius: 5px;
+      object-fit: cover;
+      background: #1e293b;
+      border: 1px solid #334155;
+      flex-shrink: 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1 id="tTitle">GTA5toMTA Converter</h1>
+        <div id="tSubtitle" class="subtitle">Upload GTA V / FiveM RSC7 props (.ydr, .ydd, .yft, .ytd, .ybn) &rarr; Download MTA:SA (.dff, .txd, .col)</div>
+      </div>
+      <div class="header-actions">
+        <div class="badge">RW 3.6.0.3 (0x1803FFFF) &bull; D3D9 DXT1/DXT5 &bull; COL3</div>
+        <a class="badge" href="/dffopt.html" style="text-decoration:none">DFF size reducer &rarr;</a>
+        <button type="button" id="btnLang" class="secondary">العربية</button>
+      </div>
+    </header>
+
+    <div class="grid">
+      <div class="card">
+        <h2 id="tStep1">1. Upload Assets</h2>
+        <div id="dropzone" class="dropzone">
+          <strong id="tDropTitle">Drag &amp; drop files, <code>.rpf</code> archives, or a FiveM <code>stream/</code> folder here</strong>
+          <p id="tDropDesc">Supported: <code>.ydr</code>, <code>.ydd</code>, <code>.yft</code>, <code>.ytd</code>, <code>.ybn</code>, <code>.ymap</code>, <code>.ytyp</code>, and unencrypted <code>.rpf</code></p>
+          <div class="btn-row">
+            <button type="button" id="btnPickFiles">Select Files</button>
+            <button type="button" class="secondary" id="btnPickFolder">Select Folder (stream/)</button>
+            <button type="button" class="secondary" id="btnClear">Clear</button>
+          </div>
+          <input id="fileInput" type="file" multiple accept=".ydr,.ydd,.yft,.ytd,.ybn,.ymap,.ytyp,.rpf" hidden />
+          <input id="folderInput" type="file" webkitdirectory directory multiple hidden />
+        </div>
+
+        <div id="fileSummary" class="file-meta" style="margin-top:10px;">No files selected.</div>
+        <div id="fileList" class="file-list" style="display:none;"></div>
+      </div>
+
+      <div class="card">
+        <h2 id="tStep2">2. Conversion Settings</h2>
+        <div class="form-grid">
+          <label><span data-i18n="maxTex">Max Texture Size</span>
+            <select id="maxTextureSize">
+              <option value="256">256 px</option>
+              <option value="512">512 px</option>
+              <option value="1024" selected>1024 px (Default)</option>
+              <option value="2048">2048 px</option>
+            </select>
+          </label>
+          <label><span data-i18n="texQual">Texture Quality</span>
+            <select id="textureQuality">
+              <option value="Fast">Fast</option>
+              <option value="Balanced" selected>Balanced</option>
+              <option value="Best">Best Quality</option>
+            </select>
+          </label>
+          <label><span data-i18n="polyBudget">Poly Budget (0 = Unlimited)</span>
+            <input id="polyBudget" type="number" min="0" step="100" value="0" />
+          </label>
+          <label><span data-i18n="targetLod">Source LOD</span>
+            <select id="targetLod">
+              <option value="High" selected>High (Highest Detail)</option>
+              <option value="Med">Medium</option>
+              <option value="Low">Low</option>
+            </select>
+          </label>
+          <label><span data-i18n="vehMode">Vehicle Mode</span>
+            <select id="vehicleMode">
+              <option value="Auto" selected>Auto-Detect Vehicles &amp; Props</option>
+              <option value="ForceVehicle">Force Vehicle (.dff Dummies + Lights)</option>
+              <option value="PropOnly">Props Only (Ignore Skeleton)</option>
+            </select>
+          </label>
+          <label><span data-i18n="colMode">Collision Mode</span>
+            <select id="collisionMode">
+              <option value="YbnOrBox" selected>YBN or Box Fallback</option>
+              <option value="YbnOrConvexHull">YBN or Convex Hull Fallback</option>
+              <option value="YbnOnly">YBN Only</option>
+              <option value="Disabled">Disabled (No .col)</option>
+            </select>
+          </label>
+          <label><span data-i18n="pivotMode">Pivot Alignment</span>
+            <select id="pivotMode">
+              <option value="Keep" selected>Keep Original</option>
+              <option value="Center">Center (Origin)</option>
+              <option value="BottomCenter">Bottom Center (Ground)</option>
+            </select>
+          </label>
+          <label><span data-i18n="scale">Scale Factor</span>
+            <input id="scaleFactor" type="number" min="0.01" step="0.1" value="1.0" />
+          </label>
+          <label><span data-i18n="prefix">Output Prefix</span>
+            <input id="outputPrefix" type="text" placeholder="e.g. gta5_" />
+          </label>
+          <label><span data-i18n="nightScale">Night Brightness</span>
+            <input id="nightLightScale" type="number" min="0.05" max="1.0" step="0.05" value="0.45" />
+          </label>
+          <label><span data-i18n="suffix">Output Suffix</span>
+            <input id="outputSuffix" type="text" placeholder="e.g. _sa" />
+          </label>
+          <label title="Vehicles only. Off keeps every source triangle; the budgets simplify the whole car (thin parts such as steering wheels and lamps lose their shape first)."><span data-i18n="vehDecimation">Vehicle Triangle Budget</span>
+            <select id="vehicleDecimation">
+              <option value="Off" selected>Off (full source detail)</option>
+              <option value="Light">Light (120k, simplified)</option>
+              <option value="Balanced">Balanced (60k, simplified)</option>
+              <option value="Aggressive">Aggressive (30k, simplified)</option>
+            </select>
+          </label>
+          <label><span data-i18n="ymapChunks">YMAP Merged Parts</span>
+            <select id="ymapMergeTargetChunks">
+              <option value="2">2 Parts (.dff)</option>
+              <option value="3" selected>3 Parts (.dff)</option>
+              <option value="1">1 Single Combined .dff</option>
+              <option value="4">4 Parts (.dff)</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="checks">
+          <label class="check-label"><input id="forcePowerOfTwo" type="checkbox" checked /> <span data-i18n="pot">Force Power-of-Two</span></label>
+          <label class="check-label"><input id="generateMipmaps" type="checkbox" checked /> <span data-i18n="mips">Generate Mipmaps</span></label>
+          <label class="check-label"><input id="weldVertices" type="checkbox" checked /> <span data-i18n="weld">Weld Duplicate Vertices</span></label>
+          <label class="check-label"><input id="resolveSharedTextures" type="checkbox" checked /> <span data-i18n="shared">Resolve Shared .ytd</span></label>
+          <label class="check-label" title="If a texture is in none of the uploaded .ytd files (e.g. GTA V's vehshare.ytd was not uploaded), use a neutral grey texture instead of stopping. Each stand-in is listed as a warning in the results. Untick to make missing textures stop the conversion."><input id="allowTextureStandIns" type="checkbox" checked /> <span data-i18n="standins">Grey Stand-ins for Missing Textures</span></label>
+          <label class="check-label"><input id="verifyNormals" type="checkbox" checked /> <span data-i18n="norms">Verify Normals</span></label>
+          <label class="check-label"><input id="autoFlipInvertedNormals" type="checkbox" checked /> <span data-i18n="flip">Auto-Flip Winding</span></label>
+          <label class="check-label"><input id="embedVehicleCollision" type="checkbox" checked /> <span data-i18n="embedCol">Embed Vehicle COL3</span></label>
+          <label class="check-label"><input id="exportVehicle2dfxLights" type="checkbox" checked /> <span data-i18n="veh2dfx">Vehicle 2DFX Lights</span></label>
+          <label class="check-label"><input id="enableDayNightLighting" type="checkbox" checked /> <span data-i18n="dayNight">Day &amp; Night Lighting</span></label>
+          <label class="check-label"><input id="optimizeDff" type="checkbox" checked /> <span data-i18n="optDff">Optimize / Compress DFF</span></label>
+          <label class="check-label"><input id="skipLodAssets" type="checkbox" checked /> <span data-i18n="skipLod">Skip LOD / SLOD Files</span></label>
+          <label class="check-label"><input id="skipStandaloneTexturesAndCollisions" type="checkbox" checked /> <span data-i18n="skipHelpers">Models Only (Skip Orphan .ytd/.ybn)</span></label>
+          <label class="check-label"><input id="mergeYmapEntities" type="checkbox" checked /> <span data-i18n="mergeYmap">Merge Props via .ymap</span></label>
+          <label class="check-label"><input id="skipMergedYmapArchetypes" type="checkbox" checked /> <span data-i18n="skipMergedArch">Hide Merged Individual Props</span></label>
+          <label class="check-label"><input id="ymapSafeChunkSplit" type="checkbox" checked /> <span data-i18n="safeSplit">Safe Split (&lt;=55k Verts/DFF, Full Render)</span></label>
+          <label class="check-label"><input id="dryRun" type="checkbox" /> <span data-i18n="dry">Dry Run</span></label>
+        </div>
+
+        <div class="convert-bar">
+          <button type="button" id="btnOpenEditor" disabled style="background:#6366f1;">Open in 3D Editor (Fast Preview &amp; Edit)</button>
+          <button type="button" id="btnConvert" class="secondary" disabled>Quick Convert &amp; Export</button>
+          <span id="statusText" class="status-text"></span>
+        </div>
+      </div>
+    </div>
+
+    <div id="editorCard" class="card ed-card">
+      <div class="ed-topbar">
+        <div>
+          <h2 id="edTitle" style="margin:0;">3D Pre-Export Editor</h2>
+          <div id="edSubtitle" class="file-meta">Inspect textures, lighting, collisions, dummies, edit transforms/positions, and export only what you need.</div>
+        </div>
+        <div class="ed-toolbar">
+          <button type="button" class="ed-toggle" onclick="edSetCameraPreset('reset')">Reset [R]</button>
+          <button type="button" class="ed-toggle" onclick="edFocusSelected()">Focus [F]</button>
+          <button type="button" class="ed-toggle" onclick="edSetCameraPreset('top')">Top</button>
+          <button type="button" class="ed-toggle" onclick="edSetCameraPreset('front')">Front</button>
+          <button type="button" id="tglTex" class="ed-toggle active" onclick="edToggleOpt('textured')">Textured</button>
+          <button type="button" id="tglNight" class="ed-toggle" onclick="edToggleOpt('night')">Night Mode</button>
+          <button type="button" id="tglChunks" class="ed-toggle" onclick="edToggleOpt('chunkColors')">Chunk Colors</button>
+          <button type="button" id="tglWire" class="ed-toggle" onclick="edToggleOpt('wireframe')">Wireframe</button>
+          <button type="button" id="tglCol" class="ed-toggle active" onclick="edToggleOpt('showCol')">COL3 Overlay</button>
+          <button type="button" id="tglDummies" class="ed-toggle active" onclick="edToggleOpt('showDummies')">Dummies &amp; Lights</button>
+          <button type="button" id="btnEditorExport" style="background:#10b981;">Export Final MTA Files</button>
+        </div>
+      </div>
+
+      <div class="ed-layout">
+        <div class="ed-pane">
+          <h3>Scene Outliner (<span id="edCountPill">0</span>)</h3>
+          <input id="edSearch" type="text" placeholder="Filter objects / parts..." oninput="edRenderOutliner()" style="margin-bottom:6px; padding:6px 8px; font-size:0.8rem;" />
+          <div style="display:flex; gap:4px; margin-bottom:6px; flex-wrap:wrap;">
+            <button type="button" class="secondary" style="padding:4px 7px; font-size:0.74rem;" onclick="edBulkEnable(true)">All</button>
+            <button type="button" class="secondary" style="padding:4px 7px; font-size:0.74rem;" onclick="edBulkEnable(false)">None</button>
+            <button type="button" class="secondary" style="padding:4px 7px; font-size:0.74rem;" onclick="edToggleSelectedEnabled()">Hide/Del [Del]</button>
+          </div>
+          <div id="edOutlinerList" class="ed-list"></div>
+        </div>
+
+        <div class="ed-viewport-wrap">
+          <canvas id="edGlCanvas"></canvas>
+          <canvas id="edHudCanvas"></canvas>
+          <div class="ed-hud-bar">
+            <span id="edHudStats">Ready</span>
+            <span>L-Drag: Orbit &bull; R-Drag + WASD: Fly &bull; Shift+Drag: Pan &bull; Click: Select</span>
+          </div>
+        </div>
+
+        <div class="ed-pane" style="overflow-y:auto; max-height:580px;">
+          <h3>Inspector &amp; Map Settings</h3>
+          <div id="edAnchorBox" style="display:none;">
+            <div class="file-meta" style="color:#6ee7b7; margin-bottom:4px;">YMAP World Spawn Anchor (Placement Offset)</div>
+            <div class="ed-vec3">
+              <label>X <input id="edAnchorX" type="number" step="1" onchange="edUpdateAnchorPreview()" /></label>
+              <label>Y <input id="edAnchorY" type="number" step="1" onchange="edUpdateAnchorPreview()" /></label>
+              <label>Z <input id="edAnchorZ" type="number" step="1" onchange="edUpdateAnchorPreview()" /></label>
+            </div>
+            <div style="display:flex; gap:4px; margin-top:6px; flex-wrap:wrap;">
+              <button type="button" class="secondary" style="padding:3px 7px; font-size:0.72rem;" onclick="edSetAnchor(0,0,20)">Origin (0,0,20)</button>
+              <button type="button" class="secondary" style="padding:3px 7px; font-size:0.72rem;" onclick="edSetAnchor(1950,-2400,15)">LS Airport</button>
+              <button type="button" class="secondary" style="padding:3px 7px; font-size:0.72rem;" onclick="edResetAnchor()">Original GTA5</button>
+            </div>
+            <div id="edChunkSummary" class="file-meta" style="margin-top:6px; color:#93c5fd;"></div>
+          </div>
+
+          <div id="edSelBox" class="ed-sec">
+            <div class="file-meta">Click an object in 3D or Outliner to inspect and edit.</div>
+          </div>
+
+          <div id="edMatBox" class="ed-sec" style="display:none;">
+            <h3 style="margin-bottom:6px;">Materials &amp; Textures</h3>
+            <div id="edMatList" class="ed-mat-list"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="resultsCard" class="card results-card">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+        <h2 id="tStep3" style="margin:0;">3. Conversion Results &amp; Self-Check</h2>
+        <div class="dl-links">
+          <a id="btnDownloadZip" class="btn" href="#" style="display:none;">Download All (.zip)</a>
+          <a id="btnDownloadMta" class="btn" href="#" style="display:none; background:#10b981;">Download MTA Resource (.zip)</a>
+          <label id="lblDynamicIds" class="check-label" style="display:none; font-size:12px;"><input id="mtaDynamicIds" type="checkbox" onchange="updateMtaDownloadLink()" /> <span id="tDynIds">New Custom IDs (engineRequestModel)</span></label>
+          <button type="button" id="btnAllVeh" class="secondary" style="display:none;" onclick="setAllMtaType('veh')">Set All: Vehicle</button>
+          <button type="button" id="btnAllObj" class="secondary" style="display:none;" onclick="setAllMtaType('obj')">Set All: Object</button>
+          <a id="btnDownloadReport" class="btn secondary" href="#" style="display:none;">Download Report (.json)</a>
+        </div>
+      </div>
+
+      <div id="summaryPills" class="summary-pills"></div>
+
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Asset</th>
+              <th>Status</th>
+              <th>Polys / Verts</th>
+              <th>Textures</th>
+              <th>Self-Check</th>
+              <th>Output &amp; 3D Preview</th>
+            </tr>
+          </thead>
+          <tbody id="resultsBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="tNotice" class="notice">
+      Only convert assets you own or have permission to convert. Encrypted / FXAP escrow assets are skipped without bypass.
+    </div>
+  </div>
+
+  <!-- 3D Preview Modal -->
+  <div id="previewModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <div>
+          <strong id="previewTitle">3D Preview</strong>
+          <div id="previewMeta" class="file-meta"></div>
+        </div>
+        <button type="button" id="btnClosePreview" class="secondary">Close</button>
+      </div>
+      <canvas id="previewCanvas" width="780" height="440"></canvas>
+      <div class="file-meta" style="margin-top:8px;">Drag to rotate &bull; Scroll to zoom &bull; Dashed box = DFF bounds</div>
+    </div>
+  </div>
+
+  <script>
+    const i18n = {
+      en: {
+        dir: "ltr",
+        langBtn: "العربية",
+        title: "GTA5toMTA Converter",
+        subtitle: "Upload GTA V / FiveM RSC7 props or unencrypted .rpf (.ydr, .ydd, .yft, .ytd, .ybn, .rpf) → Download MTA:SA (.dff, .txd, .col)",
+        step1: "1. Upload Assets",
+        step2: "2. Conversion Settings",
+        step3: "3. Conversion Results & Self-Check",
+        pickFiles: "Select Files",
+        pickFolder: "Select Folder (stream/)",
+        clear: "Clear",
+        convert: "Convert Assets",
+        dlZip: "Download All (.zip)",
+        dlMta: "Download MTA Resource (.zip)",
+        allVeh: "Set All: Vehicle",
+        allObj: "Set All: Object",
+        dlRep: "Download Report (.json)",
+        notice: "Only convert assets you own or have permission to convert. Encrypted / FXAP escrow assets are skipped without bypass."
+      },
+      ar: {
+        dir: "rtl",
+        langBtn: "English",
+        title: "محوّل GTA5toMTA",
+        subtitle: "ارفع ملفات GTA V / FiveM أو أرشيفات .rpf غير المشفرة ← وحمّل ملفات MTA:SA (.dff, .txd, .col)",
+        step1: "1. رفع الملفات",
+        step2: "2. إعدادات التحويل",
+        step3: "3. نتائج التحويل والفحص الذاتي",
+        pickFiles: "اختيار ملفات",
+        pickFolder: "اختيار مجلد (stream/)",
+        clear: "مسح",
+        convert: "بدء التحويل",
+        dlZip: "تحميل الكل (.zip)",
+        dlMta: "تحميل كمود MTA (.zip)",
+        allVeh: "الكل: مركبة",
+        allObj: "الكل: أوبجكت",
+        dlRep: "تحميل التقرير (.json)",
+        notice: "استخدم الأداة فقط للملفات التي تملكها أو لديك إذن بتحويلها. الملفات المشفرة (FXAP) يتم تخطيها بدون تجاوز."
+      }
+    };
+    let currentLang = "en";
+
+    document.getElementById("btnLang").onclick = () => {
+      currentLang = currentLang === "en" ? "ar" : "en";
+      const t = i18n[currentLang];
+      document.documentElement.dir = t.dir;
+      document.getElementById("btnLang").textContent = t.langBtn;
+      document.getElementById("tTitle").textContent = t.title;
+      document.getElementById("tSubtitle").textContent = t.subtitle;
+      document.getElementById("tStep1").textContent = t.step1;
+      document.getElementById("tStep2").textContent = t.step2;
+      document.getElementById("tStep3").textContent = t.step3;
+      document.getElementById("btnPickFiles").textContent = t.pickFiles;
+      document.getElementById("btnPickFolder").textContent = t.pickFolder;
+      document.getElementById("btnClear").textContent = t.clear;
+      document.getElementById("btnConvert").textContent = t.convert;
+      document.getElementById("btnDownloadZip").textContent = t.dlZip;
+      document.getElementById("btnDownloadMta").textContent = t.dlMta;
+      document.getElementById("btnAllVeh").textContent = t.allVeh;
+      document.getElementById("btnAllObj").textContent = t.allObj;
+      document.getElementById("btnDownloadReport").textContent = t.dlRep;
+      document.getElementById("tNotice").textContent = t.notice;
+    };
+
+    const allowedExts = [".ydr", ".ydd", ".yft", ".ytd", ".ybn", ".ymap", ".ytyp", ".rpf"];
+    let queuedFiles = [];
+
+    const dropzone = document.getElementById("dropzone");
+    const fileInput = document.getElementById("fileInput");
+    const folderInput = document.getElementById("folderInput");
+    const fileSummary = document.getElementById("fileSummary");
+    const fileList = document.getElementById("fileList");
+    const btnConvert = document.getElementById("btnConvert");
+    const btnOpenEditor = document.getElementById("btnOpenEditor");
+    const statusText = document.getElementById("statusText");
+    const resultsCard = document.getElementById("resultsCard");
+    const editorCard = document.getElementById("editorCard");
+
+    function isSupported(name) {
+      const lower = (name || "").toLowerCase();
+      return allowedExts.some(ext => lower.endsWith(ext));
+    }
+
+    function addFiles(items) {
+      const existing = new Set(queuedFiles.map(x => x.relPath.toLowerCase()));
+      for (const item of items) {
+        const rel = item.relPath || item.file.webkitRelativePath || item.file.name;
+        if (!isSupported(rel)) continue;
+        if (existing.has(rel.toLowerCase())) continue;
+        existing.add(rel.toLowerCase());
+        queuedFiles.push({ file: item.file, relPath: rel });
+      }
+      renderQueue();
+    }
+
+    function renderQueue() {
+      btnConvert.disabled = queuedFiles.length === 0;
+      btnOpenEditor.disabled = queuedFiles.length === 0;
+      if (queuedFiles.length === 0) {
+        fileSummary.textContent = "No files selected.";
+        fileList.style.display = "none";
+        fileList.innerHTML = "";
+        return;
+      }
+      const totalBytes = queuedFiles.reduce((acc, x) => acc + x.file.size, 0);
+      fileSummary.textContent = `${queuedFiles.length} file(s) queued (${(totalBytes / (1024 * 1024)).toFixed(2)} MB)`;
+      fileList.style.display = "block";
+      fileList.innerHTML = queuedFiles.map(x =>
+        `<div class="file-item"><span>${escapeHtml(x.relPath)}</span><span class="file-meta">${(x.file.size / 1024).toFixed(1)} KB</span></div>`
+      ).join("");
+    }
+
+    document.getElementById("btnPickFiles").onclick = () => fileInput.click();
+    document.getElementById("btnPickFolder").onclick = () => folderInput.click();
+    document.getElementById("btnClear").onclick = () => {
+      queuedFiles = [];
+      fileInput.value = "";
+      folderInput.value = "";
+      statusText.textContent = "";
+      renderQueue();
+    };
+
+    fileInput.onchange = () => addFiles(Array.from(fileInput.files).map(f => ({ file: f, relPath: f.name })));
+    folderInput.onchange = () => addFiles(Array.from(folderInput.files).map(f => ({ file: f, relPath: f.webkitRelativePath || f.name })));
+
+    dropzone.ondragover = (e) => { e.preventDefault(); dropzone.classList.add("dragover"); };
+    dropzone.ondragleave = () => dropzone.classList.remove("dragover");
+    dropzone.ondrop = async (e) => {
+      e.preventDefault();
+      dropzone.classList.remove("dragover");
+      const items = e.dataTransfer.items;
+      if (items && items.length && items[0].webkitGetAsEntry) {
+        const collected = [];
+        const walk = (entry, prefix) => new Promise(resolve => {
+          if (entry.isFile) {
+            entry.file(f => { collected.push({ file: f, relPath: prefix + f.name }); resolve(); });
+          } else if (entry.isDirectory) {
+            const reader = entry.createReader();
+            const readAll = () => reader.readEntries(async entries => {
+              if (!entries.length) { resolve(); return; }
+              for (const ent of entries) await walk(ent, prefix + entry.name + "/");
+              readAll();
+            });
+            readAll();
+          } else {
+            resolve();
+          }
+        });
+        for (const it of items) {
+          const entry = it.webkitGetAsEntry();
+          if (entry) await walk(entry, "");
+        }
+        addFiles(collected);
+      } else {
+        addFiles(Array.from(e.dataTransfer.files).map(f => ({ file: f, relPath: f.name })));
+      }
+    };
+
+    function readConfigObject() {
+      return {
+        maxTextureSize: parseInt(document.getElementById("maxTextureSize").value, 10) || 1024,
+        forcePowerOfTwo: document.getElementById("forcePowerOfTwo").checked,
+        textureQuality: document.getElementById("textureQuality").value,
+        polyBudget: parseInt(document.getElementById("polyBudget").value, 10) || 0,
+        targetLod: document.getElementById("targetLod").value,
+        vehicleMode: document.getElementById("vehicleMode").value,
+        vehicleDecimation: document.getElementById("vehicleDecimation").value,
+        embedVehicleCollision: document.getElementById("embedVehicleCollision").checked,
+        exportVehicle2dfxLights: document.getElementById("exportVehicle2dfxLights").checked,
+        collisionMode: document.getElementById("collisionMode").value,
+        pivotMode: document.getElementById("pivotMode").value,
+        scaleFactor: parseFloat(document.getElementById("scaleFactor").value) || 1.0,
+        outputPrefix: document.getElementById("outputPrefix").value,
+        outputSuffix: document.getElementById("outputSuffix").value,
+        generateMipmaps: document.getElementById("generateMipmaps").checked,
+        weldVertices: document.getElementById("weldVertices").checked,
+        resolveSharedTextures: document.getElementById("resolveSharedTextures").checked,
+        allowTextureStandIns: document.getElementById("allowTextureStandIns").checked,
+        enableDayNightLighting: document.getElementById("enableDayNightLighting").checked,
+        nightLightScale: parseFloat(document.getElementById("nightLightScale").value) || 0.45,
+        optimizeDff: document.getElementById("optimizeDff").checked,
+        skipLodAssets: document.getElementById("skipLodAssets").checked,
+        skipStandaloneTexturesAndCollisions: document.getElementById("skipStandaloneTexturesAndCollisions").checked,
+        mergeYmapEntities: document.getElementById("mergeYmapEntities").checked,
+        ymapMergeTargetChunks: parseInt(document.getElementById("ymapMergeTargetChunks").value, 10) || 3,
+        skipMergedYmapArchetypes: document.getElementById("skipMergedYmapArchetypes").checked,
+        ymapSafeChunkSplit: document.getElementById("ymapSafeChunkSplit").checked,
+        verifyNormals: document.getElementById("verifyNormals").checked,
+        autoFlipInvertedNormals: document.getElementById("autoFlipInvertedNormals").checked
+      };
+    }
+
+    function buildUploadFormData() {
+      const fd = new FormData();
+      for (const item of queuedFiles) fd.append("files", item.file, item.relPath);
+      const cfg = readConfigObject();
+      for (const [k, v] of Object.entries(cfg)) fd.append(k, v);
+      fd.append("dryRun", document.getElementById("dryRun").checked);
+      return fd;
+    }
+
+    btnConvert.onclick = async () => {
+      if (queuedFiles.length === 0) return;
+      btnConvert.disabled = true;
+      btnOpenEditor.disabled = true;
+      statusText.textContent = "Uploading and converting...";
+      resultsCard.style.display = "none";
+
+      try {
+        const resp = await fetch("/api/convert", { method: "POST", body: buildUploadFormData() });
+        const data = await resp.json();
+        if (!resp.ok) {
+          statusText.textContent = data.error || "Conversion failed.";
+          return;
+        }
+        renderResults(data);
+        statusText.textContent = `Completed in ${(data.elapsedMs / 1000).toFixed(2)}s.`;
+      } catch (err) {
+        statusText.textContent = "Request error: " + err.message;
+      } finally {
+        btnConvert.disabled = false;
+        btnOpenEditor.disabled = false;
+      }
+    };
+
+    const defaultVehicleIds = [400, 579, 560, 411, 402, 415, 429, 451, 489, 495, 506, 541, 562, 405, 426, 445, 507, 516, 540, 547];
+    const defaultObjectIds = [1337, 1338, 1339, 1340, 1341, 1342, 1343, 1344, 1345, 1346, 1347, 1348, 1349, 1438, 1439, 1440, 1441, 1446, 1447, 1448, 1449, 1450, 1664, 1665, 1666, 1667, 1668, 1669, 1670, 1671, 1853, 1854, 1855, 1856, 1857, 1858, 1859, 1860, 1861, 1862];
+    let lastJobId = null;
+
+    function onMtaTypeChange(idx) {
+      const sel = document.querySelector(`.mta-type-select[data-idx="${idx}"]`);
+      const inp = document.querySelector(`.mta-id-input[data-idx="${idx}"]`);
+      if (!sel || !inp) return;
+      const val = parseInt(inp.value, 10);
+      if (sel.value === "veh" && (isNaN(val) || val < 400 || val > 611)) {
+        inp.value = defaultVehicleIds[idx % defaultVehicleIds.length];
+      } else if (sel.value === "obj" && (isNaN(val) || (val >= 400 && val <= 611))) {
+        inp.value = defaultObjectIds[idx % defaultObjectIds.length];
+      }
+      updateMtaDownloadLink();
+    }
+
+    function setAllMtaType(kind) {
+      let vc = 0, oc = 0;
+      document.querySelectorAll(".mta-type-select").forEach(sel => {
+        sel.value = kind;
+        const inp = document.querySelector(`.mta-id-input[data-idx="${sel.dataset.idx}"]`);
+        if (inp) {
+          inp.value = kind === "veh"
+            ? (vc < defaultVehicleIds.length ? defaultVehicleIds[vc++] : (400 + (vc++ % 210)))
+            : defaultObjectIds[oc++ % defaultObjectIds.length];
+        }
+      });
+      updateMtaDownloadLink();
+    }
+
+    function updateMtaDownloadLink() {
+      const mtaBtn = document.getElementById("btnDownloadMta");
+      const dynLbl = document.getElementById("lblDynamicIds");
+      const allVehBtn = document.getElementById("btnAllVeh");
+      const allObjBtn = document.getElementById("btnAllObj");
+      if (!lastJobId) return;
+      const inputs = document.querySelectorAll(".mta-id-input");
+      if (!inputs.length) {
+        mtaBtn.style.display = "none";
+        dynLbl.style.display = "none";
+        allVehBtn.style.display = "none";
+        allObjBtn.style.display = "none";
+        return;
+      }
+      const pairs = [];
+      inputs.forEach(inp => {
+        const idx = inp.dataset.idx;
+        const sel = document.querySelector(`.mta-type-select[data-idx="${idx}"]`);
+        const kind = sel ? sel.value : "obj";
+        const val = parseInt(inp.value, 10);
+        if (!isNaN(val) && val > 0) pairs.push(`${idx}:${kind}:${val}`);
+      });
+      const dyn = document.getElementById("mtaDynamicIds").checked;
+      mtaBtn.href = `/api/download-mta/${encodeURIComponent(lastJobId)}?dynamicIds=${dyn}${pairs.length ? "&models=" + encodeURIComponent(pairs.join(",")) : ""}`;
+      mtaBtn.style.display = "inline-flex";
+      dynLbl.style.display = "inline-flex";
+      allVehBtn.style.display = "inline-flex";
+      allObjBtn.style.display = "inline-flex";
+    }
+
+    function renderResults(data) {
+      resultsCard.style.display = "block";
+      lastJobId = data.jobId;
+      const zipBtn = document.getElementById("btnDownloadZip");
+      const mtaBtn = document.getElementById("btnDownloadMta");
+      const repBtn = document.getElementById("btnDownloadReport");
+      if (data.hasZip) {
+        zipBtn.href = `/api/download/${encodeURIComponent(data.jobId)}`;
+        zipBtn.style.display = "inline-flex";
+      } else {
+        zipBtn.style.display = "none";
+      }
+      repBtn.href = `/api/report/${encodeURIComponent(data.jobId)}`;
+      repBtn.style.display = "inline-flex";
+
+      document.getElementById("summaryPills").innerHTML = `
+        <span class="pill">Jobs: ${data.totalJobs}</span>
+        <span class="pill ok">Succeeded: ${data.succeeded}</span>
+        <span class="pill warn">Protected Skipped: ${data.protectedSkipped}</span>
+        <span class="pill err">Failed: ${data.failed}</span>
+      `;
+
+      let vehCursor = 0;
+      let objCursor = 0;
+      let objTotal = 0;
+      data.assets.forEach(a => { if (a.dffRel && a.status === "Success" && !a.isVehicle) objTotal++; });
+      document.getElementById("mtaDynamicIds").checked = objTotal > 1;
+      const tbody = document.getElementById("resultsBody");
+      tbody.innerHTML = data.assets.map((a, idx) => {
+        const previewBtn = a.dffRel
+          ? `<button type="button" class="dl-chip preview" onclick="openPreview('${data.jobId}','${escapeJs(a.dffRel)}')">3D Preview</button>`
+          : "";
+        let defaultId = "";
+        if (a.dffRel && a.status === "Success") {
+          if (a.isVehicle) {
+            defaultId = vehCursor < defaultVehicleIds.length ? defaultVehicleIds[vehCursor++] : (400 + (vehCursor++ % 210));
+          } else {
+            defaultId = defaultObjectIds[objCursor++ % defaultObjectIds.length];
+          }
+        }
+        const mtaIdInput = (a.dffRel && a.status === "Success")
+          ? `<span class="dl-chip" style="gap:4px;"><select class="mta-type-select" data-idx="${idx}" onchange="onMtaTypeChange(${idx})" style="padding:2px 4px;border-radius:4px;border:1px solid #475569;background:#0f172a;color:#e2e8f0;font-size:12px;"><option value="veh"${a.isVehicle ? " selected" : ""}>Vehicle</option><option value="obj"${!a.isVehicle ? " selected" : ""}>Object</option></select><input type="number" min="1" class="mta-id-input" data-idx="${idx}" value="${defaultId}" oninput="updateMtaDownloadLink()" style="width:58px;padding:2px 4px;border-radius:4px;border:1px solid #475569;background:#0f172a;color:#e2e8f0;font-size:12px;" /></span>`
+          : "";
+
+        const links = [
+          mtaIdInput,
+          previewBtn,
+          a.dffRel ? `<a class="dl-chip" href="/api/file/${data.jobId}/${encodeURI(a.dffRel)}">.dff (${fmtKb(a.dffSizeBytes)})</a>` : "",
+          a.txdRel ? `<a class="dl-chip" href="/api/file/${data.jobId}/${encodeURI(a.txdRel)}">.txd (${fmtKb(a.txdSizeBytes)})</a>` : "",
+          a.colRel ? `<a class="dl-chip" href="/api/file/${data.jobId}/${encodeURI(a.colRel)}">.col (${fmtKb(a.colSizeBytes)})</a>` : ""
+        ].filter(Boolean).join("");
+
+        const warns = (a.warnings || []).map(w => `<div class="msg-warn">${escapeHtml(w)}</div>`).join("");
+        const errs = (a.errors || []).map(e => `<div class="msg-err">${escapeHtml(e)}</div>`).join("");
+        const statusCls = (a.status === "Success" || a.status === "DryRun") ? "ok" : (a.status === "SkippedProtected" ? "warn" : "err");
+        const vehMeta = a.isVehicle
+          ? `<div class="file-meta" style="color:#93c5fd;">Vehicle: ${a.dummyCount} dummies, ${a.light2dfxCount} 2DFX lights${a.hasEmbeddedCollision ? ", Embedded COL3" : ""}</div>`
+          : (a.ymapMergedChunk
+              ? `<div class="file-meta" style="color:#6ee7b7;">YMAP Merged Chunk: ${a.ymapEntityCount} entities${a.placementOffset ? ` @ (${a.placementOffset[0].toFixed(2)}, ${a.placementOffset[1].toFixed(2)}, ${a.placementOffset[2].toFixed(2)})` : ""}</div>`
+              : "");
+
+        return `
+          <tr>
+            <td><strong>${escapeHtml(a.assetName)}</strong><div class="file-meta">${escapeHtml(a.sourceFile || "")}</div>${vehMeta}${warns}${errs}</td>
+            <td><span class="pill ${statusCls}">${escapeHtml(a.status)}</span></td>
+            <td>${a.polyCount} / ${a.vertexCount}</td>
+            <td>${a.textureCount}</td>
+            <td>${a.selfCheckPassed ? "Passed" : "Failed"}${a.boundsMatched ? " (Bounds OK)" : ""}</td>
+            <td><div class="dl-links">${links || "-"}</div></td>
+          </tr>`;
+      }).join("");
+
+      if (data.hasZip) {
+        updateMtaDownloadLink();
+      } else {
+        mtaBtn.style.display = "none";
+      }
+    }
+
+    // --- Offline 3D Canvas Orbit Preview ---
+    const previewModal = document.getElementById("previewModal");
+    const canvas = document.getElementById("previewCanvas");
+    const ctx2d = canvas.getContext("2d");
+    let previewMesh = null;
+    let yaw = 0.65, pitch = 0.45, zoom = 1.0, dragging = false, lastX = 0, lastY = 0;
+
+    document.getElementById("btnClosePreview").onclick = () => { previewModal.style.display = "none"; };
+    previewModal.onclick = (e) => { if (e.target === previewModal) previewModal.style.display = "none"; };
+    canvas.onmousedown = (e) => { dragging = true; lastX = e.clientX; lastY = e.clientY; };
+    window.onmouseup = () => { dragging = false; };
+    window.onmousemove = (e) => {
+      if (!dragging || !previewMesh) return;
+      yaw += (e.clientX - lastX) * 0.01;
+      pitch = Math.max(-1.45, Math.min(1.45, pitch + (e.clientY - lastY) * 0.01));
+      lastX = e.clientX; lastY = e.clientY;
+      drawPreview();
+    };
+    canvas.onwheel = (e) => {
+      if (!previewMesh) return;
+      e.preventDefault();
+      zoom = Math.max(0.25, Math.min(5.0, zoom * (e.deltaY > 0 ? 0.9 : 1.1)));
+      drawPreview();
+    };
+
+    window.openPreview = async (jobId, dffRel) => {
+      const resp = await fetch(`/api/preview/${encodeURIComponent(jobId)}/${encodeURI(dffRel)}`);
+      if (!resp.ok) return;
+      previewMesh = await resp.json();
+      yaw = 0.65; pitch = 0.45; zoom = 1.0;
+      document.getElementById("previewTitle").textContent = `3D Preview — ${previewMesh.name}`;
+      const sz = [
+        (previewMesh.boundsMax[0] - previewMesh.boundsMin[0]).toFixed(2),
+        (previewMesh.boundsMax[1] - previewMesh.boundsMin[1]).toFixed(2),
+        (previewMesh.boundsMax[2] - previewMesh.boundsMin[2]).toFixed(2)
+      ];
+      document.getElementById("previewMeta").textContent =
+        `${previewMesh.totalTriangles} polys, ${previewMesh.totalVertices} verts | Size: ${sz.join(" × ")} m`;
+      previewModal.style.display = "flex";
+      drawPreview();
+    };
+
+    function drawPreview() {
+      if (!previewMesh) return;
+      const w = canvas.width, h = canvas.height;
+      ctx2d.clearRect(0, 0, w, h);
+
+      const bmin = previewMesh.boundsMin, bmax = previewMesh.boundsMax;
+      const cx = (bmin[0] + bmax[0]) * 0.5;
+      const cy = (bmin[1] + bmax[1]) * 0.5;
+      const cz = (bmin[2] + bmax[2]) * 0.5;
+      const diag = Math.hypot(bmax[0] - bmin[0], bmax[1] - bmin[1], bmax[2] - bmin[2]) || 1;
+      const scale = (Math.min(w, h) * 0.62 * zoom) / diag;
+
+      const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
+      const cosP = Math.cos(pitch), sinP = Math.sin(pitch);
+
+      function project(x, y, z) {
+        // Z-up -> screen
+        const dx = x - cx, dy = y - cy, dz = z - cz;
+        const rx = dx * cosY - dy * sinY;
+        const ry = dx * sinY + dy * cosY;
+        const rz = dz;
+        const py = ry * cosP - rz * sinP;
+        const pz = ry * sinP + rz * cosP;
+        return [w * 0.5 + rx * scale, h * 0.5 - pz * scale, py];
+      }
+
+      const pos = previewMesh.positions;
+      const tris = previewMesh.triangles;
+      const nVerts = pos.length / 3;
+      const proj = new Array(nVerts);
+      for (let i = 0; i < nVerts; i++) {
+        proj[i] = project(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]);
+      }
+
+      const drawTris = [];
+      for (let i = 0; i < tris.length; i += 3) {
+        const a = tris[i], b = tris[i + 1], c = tris[i + 2];
+        const pa = proj[a], pb = proj[b], pc = proj[c];
+        const depth = (pa[2] + pb[2] + pc[2]) / 3;
+        // Screen-space light intensity from 3D normal
+        const ux = pos[b * 3] - pos[a * 3], uy = pos[b * 3 + 1] - pos[a * 3 + 1], uz = pos[b * 3 + 2] - pos[a * 3 + 2];
+        const vx = pos[c * 3] - pos[a * 3], vy = pos[c * 3 + 1] - pos[a * 3 + 1], vz = pos[c * 3 + 2] - pos[a * 3 + 2];
+        let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+        const nl = Math.hypot(nx, ny, nz) || 1;
+        nx /= nl; ny /= nl; nz /= nl;
+        const lit = Math.max(0.2, Math.min(1.0, 0.45 + 0.55 * (nx * 0.4 + ny * 0.3 + nz * 0.86)));
+        drawTris.push({ a, b, c, depth, lit });
+      }
+      drawTris.sort((u, v) => v.depth - u.depth);
+
+      for (const t of drawTris) {
+        const pa = proj[t.a], pb = proj[t.b], pc = proj[t.c];
+        const shade = Math.round(70 + 135 * t.lit);
+        ctx2d.beginPath();
+        ctx2d.moveTo(pa[0], pa[1]);
+        ctx2d.lineTo(pb[0], pb[1]);
+        ctx2d.lineTo(pc[0], pc[1]);
+        ctx2d.closePath();
+        ctx2d.fillStyle = `rgb(${Math.round(shade * 0.72)}, ${Math.round(shade * 0.85)}, ${shade})`;
+        ctx2d.fill();
+        ctx2d.strokeStyle = "rgba(15, 23, 42, 0.35)";
+        ctx2d.lineWidth = 0.7;
+        ctx2d.stroke();
+      }
+
+      // Bounding box wireframe
+      const corners = [
+        [bmin[0], bmin[1], bmin[2]], [bmax[0], bmin[1], bmin[2]],
+        [bmax[0], bmax[1], bmin[2]], [bmin[0], bmax[1], bmin[2]],
+        [bmin[0], bmin[1], bmax[2]], [bmax[0], bmin[1], bmax[2]],
+        [bmax[0], bmax[1], bmax[2]], [bmin[0], bmax[1], bmax[2]]
+      ].map(c => project(c[0], c[1], c[2]));
+      const edges = [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]];
+      ctx2d.save();
+      ctx2d.setLineDash([4, 4]);
+      ctx2d.strokeStyle = "rgba(59, 130, 246, 0.65)";
+      ctx2d.lineWidth = 1;
+      for (const [i, j] of edges) {
+        ctx2d.beginPath();
+        ctx2d.moveTo(corners[i][0], corners[i][1]);
+        ctx2d.lineTo(corners[j][0], corners[j][1]);
+        ctx2d.stroke();
+      }
+      ctx2d.restore();
+    }
+
+    function fmtKb(bytes) { return bytes > 0 ? (bytes / 1024).toFixed(1) + " KB" : "0 KB"; }
+    function escapeHtml(s) {
+      return String(s || "").replace(/[&<>"']/g, c => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;"
+      }[c]));
+    }
+    function escapeJs(s) { return String(s || "").replace(/\\/g, "\\\\").replace(/'/g, "\\'"); }
+
+    // =========================================================================
+    // Integrated Pre-Export WebGL 3D Scene & Asset Editor
+    // =========================================================================
+    const edGl = document.getElementById("edGlCanvas");
+    const edHud = document.getElementById("edHudCanvas");
+    const edHudCtx = edHud.getContext("2d");
+    const ED_PALETTE = [
+      [0.35, 0.72, 1.0], [0.35, 0.92, 0.62], [1.0, 0.68, 0.28],
+      [0.85, 0.45, 1.0], [1.0, 0.40, 0.48], [0.95, 0.90, 0.35]
+    ];
+
+    let edSession = null;
+    let edGlCtx = null;
+    let edProg = null;
+    let edWhiteTex = null;
+    let edTexCache = new Map();
+    let edArchetypeMeshes = [];
+    let edSelectedId = -1;
+    let edMatOverrides = new Map(); // `${archIdx}_${matIdx}` -> { archetypeIndex, materialIndex, color, clearTexture }
+    let edOpts = { textured: true, night: false, chunkColors: false, wireframe: false, showCol: true, showDummies: true };
+    let edCam = { tx: 0, ty: 0, tz: 0, yaw: 0.75, pitch: 0.48, dist: 50 };
+    let edChunkAssignments = [];
+    let edKeys = new Set();
+    let edMouse = { down: false, btn: 0, shift: false, sx: 0, sy: 0, lx: 0, ly: 0, moved: 0 };
+    let edLoopActive = false;
+
+    btnOpenEditor.onclick = async () => {
+      if (queuedFiles.length === 0) return;
+      btnOpenEditor.disabled = true;
+      btnConvert.disabled = true;
+      statusText.textContent = "Inspecting assets & loading 3D Editor...";
+      try {
+        const resp = await fetch("/api/editor/inspect", { method: "POST", body: buildUploadFormData() });
+        const meta = await resp.json();
+        if (!resp.ok || !meta.sessionId) {
+          statusText.textContent = meta.error || "Failed opening 3D Editor (missing sessionId).";
+          return;
+        }
+        statusText.textContent = "Downloading 3D geometry buffers...";
+        const geomResp = await fetch(`/api/editor/${encodeURIComponent(meta.sessionId)}/geometry`);
+        if (!geomResp.ok) {
+          throw new Error(`Failed loading 3D geometry (HTTP ${geomResp.status}).`);
+        }
+        const buf = await geomResp.arrayBuffer();
+
+        await initEditorSession(meta, buf);
+        editorCard.style.display = "block";
+        editorCard.scrollIntoView({ behavior: "smooth" });
+        statusText.textContent = `3D Editor ready (${meta.placements.length} objects, ${meta.archetypes.length} unique meshes).`;
+      } catch (err) {
+        statusText.textContent = "Editor error: " + err.message;
+      } finally {
+        btnOpenEditor.disabled = false;
+        btnConvert.disabled = false;
+      }
+    };
+
+    document.getElementById("btnEditorExport").onclick = async () => {
+      if (!edSession) return;
+      const btn = document.getElementById("btnEditorExport");
+      btn.disabled = true;
+      statusText.textContent = "Exporting edited scene to MTA (.dff / .txd / .col)...";
+      resultsCard.style.display = "none";
+      try {
+        const anchorOverride = edSession.hasYmapScene ? [
+          parseFloat(document.getElementById("edAnchorX").value) || 0,
+          parseFloat(document.getElementById("edAnchorY").value) || 0,
+          parseFloat(document.getElementById("edAnchorZ").value) || 0
+        ] : null;
+        const payload = {
+          config: readConfigObject(),
+          anchorOverride,
+          placements: edSession.placements.map(p => ({
+            id: p.id,
+            enabled: p.enabled,
+            position: p.position,
+            rotationDeg: p.rotationDeg,
+            scale: p.scale
+          })),
+          materialOverrides: Array.from(edMatOverrides.values())
+        };
+        const resp = await fetch(`/api/editor/${encodeURIComponent(edSession.sessionId)}/export`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const data = await resp.json();
+        if (!resp.ok) {
+          statusText.textContent = data.error || "Export failed.";
+          return;
+        }
+        renderResults(data);
+        resultsCard.scrollIntoView({ behavior: "smooth" });
+        statusText.textContent = `Export completed in ${(data.elapsedMs / 1000).toFixed(2)}s!`;
+      } catch (err) {
+        statusText.textContent = "Export error: " + err.message;
+      } finally {
+        btn.disabled = false;
+      }
+    };
+
+    ["ymapMergeTargetChunks", "ymapSafeChunkSplit", "nightLightScale"].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener("change", () => { if (edSession) edRecomputeChunks(); });
+    });
+
+    function initWebGlOnce() {
+      if (edGlCtx) return true;
+      edGlCtx = edGl.getContext("webgl", { antialias: true }) || edGl.getContext("experimental-webgl");
+      if (!edGlCtx) return false;
+      const gl = edGlCtx;
+      const vsSrc = `
+        attribute vec3 aPos;
+        attribute vec3 aNorm;
+        attribute vec2 aUv;
+        attribute vec4 aCol;
+        uniform mat4 uProj;
+        uniform mat4 uView;
+        uniform mat4 uModel;
+        varying vec3 vNorm;
+        varying vec2 vUv;
+        varying vec4 vCol;
+        void main() {
+          vec4 wp = uModel * vec4(aPos, 1.0);
+          vNorm = normalize(mat3(uModel) * aNorm);
+          vUv = aUv;
+          vCol = aCol;
+          gl_Position = uProj * uView * wp;
+        }`;
+      const fsSrc = `
+        precision mediump float;
+        varying vec3 vNorm;
+        varying vec2 vUv;
+        varying vec4 vCol;
+        uniform sampler2D uTex;
+        uniform float uUseTex;
+        uniform vec4 uMatCol;
+        uniform float uLightScale;
+        uniform vec3 uHighlight;
+        void main() {
+          vec4 texel = uUseTex > 0.5 ? texture2D(uTex, vUv) : vec4(1.0);
+          if (texel.a * uMatCol.a < 0.08) discard;
+          vec3 n = length(vNorm) > 0.0001 ? normalize(vNorm) : vec3(0.0, 0.0, 1.0);
+          float hemi = 0.52 + 0.48 * clamp(dot(n, normalize(vec3(0.35, 0.25, 0.90))), -0.6, 1.0);
+          vec3 baseCol = texel.rgb * uMatCol.rgb * vCol.rgb * hemi * uLightScale;
+          vec3 finalCol = mix(baseCol, uHighlight, 0.32);
+          if (length(uHighlight) < 0.01) finalCol = baseCol;
+          gl_FragColor = vec4(finalCol, texel.a * uMatCol.a);
+        }`;
+      const compile = (type, src) => {
+        const s = gl.createShader(type);
+        gl.shaderSource(s, src);
+        gl.compileShader(s);
+        return s;
+      };
+      edProg = gl.createProgram();
+      gl.attachShader(edProg, compile(gl.VERTEX_SHADER, vsSrc));
+      gl.attachShader(edProg, compile(gl.FRAGMENT_SHADER, fsSrc));
+      gl.linkProgram(edProg);
+      gl.useProgram(edProg);
+
+      edWhiteTex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, edWhiteTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]));
+      return true;
+    }
+
+    async function initEditorSession(meta, buf) {
+      if (!initWebGlOnce()) throw new Error("WebGL not supported in this browser.");
+      const gl = edGlCtx;
+
+      // Clear previous buffers & textures
+      for (const m of edArchetypeMeshes) {
+        gl.deleteBuffer(m.posBuf); gl.deleteBuffer(m.normBuf);
+        gl.deleteBuffer(m.uvBuf); gl.deleteBuffer(m.colBuf); gl.deleteBuffer(m.idxBuf);
+      }
+      edArchetypeMeshes = [];
+      edTexCache.forEach(t => gl.deleteTexture(t));
+      edTexCache.clear();
+      edMatOverrides.clear();
+
+      edSession = meta;
+      edSelectedId = meta.placements.length > 0 ? 0 : -1;
+
+      const anchorBox = document.getElementById("edAnchorBox");
+      if (meta.hasYmapScene && meta.defaultAnchor) {
+        anchorBox.style.display = "block";
+        document.getElementById("edAnchorX").value = meta.defaultAnchor[0].toFixed(2);
+        document.getElementById("edAnchorY").value = meta.defaultAnchor[1].toFixed(2);
+        document.getElementById("edAnchorZ").value = meta.defaultAnchor[2].toFixed(2);
+      } else {
+        anchorBox.style.display = "none";
+      }
+
+      // Parse ATMG binary pack
+      const dv = new DataView(buf);
+      let off = 0;
+      const magic = dv.getUint32(off, true); off += 4;
+      if (magic !== 0x474D5441) throw new Error("Invalid geometry pack header.");
+      const archCount = dv.getInt32(off, true); off += 4;
+
+      for (let i = 0; i < archCount; i++) {
+        const vCount = dv.getInt32(off, true); off += 4;
+        const iCount = dv.getInt32(off, true); off += 4;
+        const rCount = dv.getInt32(off, true); off += 4;
+        off += 24; // boundsMinMax (6 floats)
+
+        const ranges = [];
+        for (let r = 0; r < rCount; r++) {
+          ranges.push({
+            matIdx: dv.getInt32(off, true),
+            start: dv.getInt32(off + 4, true),
+            count: dv.getInt32(off + 8, true)
+          });
+          off += 12;
+        }
+
+        const pos = new Float32Array(buf, off, vCount * 3); off += vCount * 12;
+        const norm = new Float32Array(buf, off, vCount * 3); off += vCount * 12;
+        const uv = new Float32Array(buf, off, vCount * 2); off += vCount * 8;
+        const col = new Uint8Array(buf, off, vCount * 4); off += vCount * 4;
+        const idx = new Uint16Array(buf, off, iCount); off += iCount * 2;
+        if (off % 4 !== 0) off += (4 - (off % 4));
+
+        const mkBuf = (target, data) => {
+          const b = gl.createBuffer();
+          gl.bindBuffer(target, b);
+          gl.bufferData(target, data, gl.STATIC_DRAW);
+          return b;
+        };
+        edArchetypeMeshes.push({
+          vCount, iCount, ranges,
+          posBuf: mkBuf(gl.ARRAY_BUFFER, pos),
+          normBuf: mkBuf(gl.ARRAY_BUFFER, norm),
+          uvBuf: mkBuf(gl.ARRAY_BUFFER, uv),
+          colBuf: mkBuf(gl.ARRAY_BUFFER, col),
+          idxBuf: mkBuf(gl.ELEMENT_ARRAY_BUFFER, idx)
+        });
+      }
+
+      // Async stream PNG textures into WebGL
+      for (const texName of meta.textureNames) {
+        loadEditorTextureAsync(meta.sessionId, texName);
+      }
+
+      edRecomputeChunks();
+      edSetCameraPreset("reset");
+      edRenderOutliner();
+      edRenderInspector();
+      if (!edLoopActive) {
+        edLoopActive = true;
+        requestAnimationFrame(edRenderLoop);
+      }
+    }
+
+    function loadEditorTextureAsync(sessionId, texName) {
+      const img = new Image();
+      img.onload = () => {
+        if (!edGlCtx || !edSession || edSession.sessionId !== sessionId) return;
+        const gl = edGlCtx;
+        const isPot = (img.width & (img.width - 1)) === 0 && (img.height & (img.height - 1)) === 0;
+        const wrap = isPot ? gl.REPEAT : gl.CLAMP_TO_EDGE;
+        const tex = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+        edTexCache.set(texName.toLowerCase(), tex);
+      };
+      img.src = `/api/editor/${encodeURIComponent(sessionId)}/texture/${encodeURIComponent(texName)}`;
+    }
+
+    function edRecomputeChunks() {
+      if (!edSession) return;
+      const enabled = edSession.placements.filter(p => p.enabled);
+      edChunkAssignments = new Array(edSession.placements.length).fill(0);
+      if (enabled.length === 0) {
+        document.getElementById("edChunkSummary").textContent = "0 active entities.";
+        return;
+      }
+      const target = Math.max(1, Math.min(parseInt(document.getElementById("ymapMergeTargetChunks").value, 10) || 3, enabled.length));
+      const safeSplit = document.getElementById("ymapSafeChunkSplit").checked;
+      let xs = enabled.map(p => p.position[0]), ys = enabled.map(p => p.position[1]);
+      const spanX = Math.max(...xs) - Math.min(...xs), spanY = Math.max(...ys) - Math.min(...ys);
+      const sortByX = spanX >= spanY;
+      const sorted = [...enabled].sort((a, b) => sortByX ? a.position[0] - b.position[0] : a.position[1] - b.position[1]);
+
+      const splitWeighted = (list, k) => {
+        if (k <= 1 || list.length <= 1) return [list];
+        k = Math.min(k, list.length);
+        let run = 0;
+        const cum = list.map(p => (run += Math.max(1, edSession.archetypes[p.archetypeIndex].vertexCount)));
+        const cuts = [];
+        let prev = 0;
+        for (let c = 1; c < k; c++) {
+          const tgt = (run * c) / k;
+          let best = prev + 1, bestDiff = Infinity;
+          for (let idx = prev + 1; idx <= list.length - (k - c); idx++) {
+            const diff = Math.abs(cum[idx - 1] - tgt);
+            if (diff < bestDiff) { bestDiff = diff; best = idx; }
+          }
+          cuts.push(best);
+          prev = best;
+        }
+        const out = [];
+        let st = 0;
+        for (const cut of cuts) { out.push(list.slice(st, cut)); st = cut; }
+        out.push(list.slice(st));
+        return out;
+      };
+
+      let chunks = splitWeighted(sorted, target);
+      if (safeSplit) {
+        const safe = [];
+        const subDiv = (ch) => {
+          const tv = ch.reduce((s, p) => s + edSession.archetypes[p.archetypeIndex].vertexCount, 0);
+          const tt = ch.reduce((s, p) => s + edSession.archetypes[p.archetypeIndex].triangleCount, 0);
+          if (ch.length <= 1 || (tv <= 55000 && tt <= 55000)) { safe.push(ch); return; }
+          const need = Math.min(ch.length, Math.max(Math.ceil(tv / 55000), Math.ceil(tt / 55000), 2));
+          splitWeighted(ch, need).forEach(sub => {
+            const sv = sub.reduce((s, p) => s + edSession.archetypes[p.archetypeIndex].vertexCount, 0);
+            const st = sub.reduce((s, p) => s + edSession.archetypes[p.archetypeIndex].triangleCount, 0);
+            if (sub.length > 1 && (sv > 55000 || st > 55000)) subDiv(sub);
+            else safe.push(sub);
+          });
+        };
+        chunks.forEach(subDiv);
+        chunks = safe;
+      }
+
+      chunks.forEach((ch, ci) => ch.forEach(p => { edChunkAssignments[p.id] = ci; }));
+      const totalPolys = enabled.reduce((s, p) => s + edSession.archetypes[p.archetypeIndex].triangleCount, 0);
+      document.getElementById("edChunkSummary").textContent =
+        `Estimated Export: ${chunks.length} .dff part(s) | ${enabled.length} entities | ${totalPolys.toLocaleString()} tris`;
+    }
+
+    function edToggleOpt(key) {
+      edOpts[key] = !edOpts[key];
+      const map = { textured: "tglTex", night: "tglNight", chunkColors: "tglChunks", wireframe: "tglWire", showCol: "tglCol", showDummies: "tglDummies" };
+      const btn = document.getElementById(map[key]);
+      if (btn) btn.classList.toggle("active", edOpts[key]);
+    }
+
+    function edSetAnchor(x, y, z) {
+      document.getElementById("edAnchorX").value = x;
+      document.getElementById("edAnchorY").value = y;
+      document.getElementById("edAnchorZ").value = z;
+    }
+    function edResetAnchor() {
+      if (!edSession?.defaultAnchor) return;
+      edSetAnchor(edSession.defaultAnchor[0].toFixed(2), edSession.defaultAnchor[1].toFixed(2), edSession.defaultAnchor[2].toFixed(2));
+    }
+    function edUpdateAnchorPreview() { /* live saved at export */ }
+
+    function edSetCameraPreset(mode) {
+      if (!edSession) return;
+      const bmin = edSession.sceneBoundsMin, bmax = edSession.sceneBoundsMax;
+      edCam.tx = (bmin[0] + bmax[0]) * 0.5;
+      edCam.ty = (bmin[1] + bmax[1]) * 0.5;
+      edCam.tz = (bmin[2] + bmax[2]) * 0.5;
+      const diag = Math.hypot(bmax[0] - bmin[0], bmax[1] - bmin[1], bmax[2] - bmin[2]) || 8;
+      edCam.dist = Math.max(4, diag * 0.9);
+      if (mode === "top") { edCam.yaw = 0; edCam.pitch = 1.48; }
+      else if (mode === "front") { edCam.yaw = 0; edCam.pitch = 0.08; }
+      else { edCam.yaw = 0.72; edCam.pitch = 0.45; }
+    }
+
+    function edFocusSelected() {
+      if (!edSession || edSelectedId < 0) return;
+      const p = edSession.placements[edSelectedId];
+      const a = edSession.archetypes[p.archetypeIndex];
+      edCam.tx = p.position[0]; edCam.ty = p.position[1]; edCam.tz = p.position[2];
+      const diag = Math.hypot(a.boundsMax[0] - a.boundsMin[0], a.boundsMax[1] - a.boundsMin[1], a.boundsMax[2] - a.boundsMin[2]) || 3;
+      edCam.dist = Math.max(3, diag * 1.4);
+    }
+
+    function edSelect(id) {
+      edSelectedId = id;
+      edRenderOutliner();
+      edRenderInspector();
+    }
+
+    function edBulkEnable(flag) {
+      if (!edSession) return;
+      edSession.placements.forEach(p => { p.enabled = flag; });
+      edRecomputeChunks();
+      edRenderOutliner();
+      edRenderInspector();
+    }
+
+    function edToggleSelectedEnabled() {
+      if (!edSession || edSelectedId < 0) return;
+      const p = edSession.placements[edSelectedId];
+      p.enabled = !p.enabled;
+      edRecomputeChunks();
+      edRenderOutliner();
+      edRenderInspector();
+    }
+
+    function edRenderOutliner() {
+      if (!edSession) return;
+      const q = (document.getElementById("edSearch").value || "").trim().toLowerCase();
+      const list = document.getElementById("edOutlinerList");
+      const activeCount = edSession.placements.filter(p => p.enabled).length;
+      document.getElementById("edCountPill").textContent = `${activeCount}/${edSession.placements.length}`;
+
+      const filtered = q
+        ? edSession.placements.filter(p => p.name.toLowerCase().includes(q) || (p.sourceYmap || "").toLowerCase().includes(q))
+        : edSession.placements;
+
+      const shown = filtered.slice(0, 350);
+      list.innerHTML = shown.map(p => {
+        const a = edSession.archetypes[p.archetypeIndex];
+        const ci = edChunkAssignments[p.id] || 0;
+        const c = ED_PALETTE[ci % ED_PALETTE.length];
+        const rgb = `rgb(${Math.round(c[0]*255)},${Math.round(c[1]*255)},${Math.round(c[2]*255)})`;
+        return `<div class="ed-item ${p.id === edSelectedId ? "selected" : ""} ${!p.enabled ? "disabled" : ""}" onclick="edSelect(${p.id})">
+          <input type="checkbox" ${p.enabled ? "checked" : ""} onclick="event.stopPropagation(); edSetPlacementEnabled(${p.id}, this.checked)" />
+          <span class="ed-dot" style="background:${rgb}" title="Part ${ci + 1}"></span>
+          <span style="flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(p.name)}</span>
+          <span class="file-meta">${a.triangleCount}</span>
+        </div>`;
+      }).join("") + (filtered.length > shown.length ? `<div class="file-meta" style="padding:4px;">Showing first ${shown.length} of ${filtered.length} (use search to filter)</div>` : "");
+    }
+
+    window.edSetPlacementEnabled = (id, val) => {
+      if (!edSession) return;
+      edSession.placements[id].enabled = val;
+      edRecomputeChunks();
+      edRenderOutliner();
+      if (id === edSelectedId) edRenderInspector();
+    };
+
+    function edRenderInspector() {
+      const box = document.getElementById("edSelBox");
+      const matBox = document.getElementById("edMatBox");
+      if (!edSession || edSelectedId < 0 || !edSession.placements[edSelectedId]) {
+        box.innerHTML = `<div class="file-meta">Click any object in the 3D view or Scene Outliner.</div>`;
+        matBox.style.display = "none";
+        return;
+      }
+      const p = edSession.placements[edSelectedId];
+      const a = edSession.archetypes[p.archetypeIndex];
+      const ci = edChunkAssignments[p.id] || 0;
+
+      box.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+          <strong style="font-size:0.86rem;">${escapeHtml(p.name)}</strong>
+          <span class="pill ok" style="font-size:0.7rem;">Part ${ci + 1}</span>
+        </div>
+        <div class="file-meta" style="margin-bottom:8px;">${a.vertexCount} verts &bull; ${a.triangleCount} tris ${p.sourceYmap ? "&bull; " + escapeHtml(p.sourceYmap) : ""}</div>
+        <label class="check-label" style="margin-bottom:8px;"><input type="checkbox" ${p.enabled ? "checked" : ""} onchange="edSetPlacementEnabled(${p.id}, this.checked)" /> Include in Export</label>
+        <div class="file-meta">Position (X, Y, Z)</div>
+        <div class="ed-vec3" style="margin-bottom:6px;">
+          <input type="number" step="0.2" value="${p.position[0].toFixed(2)}" oninput="edUpdateTransform(${p.id},'pos',0,this.value)" />
+          <input type="number" step="0.2" value="${p.position[1].toFixed(2)}" oninput="edUpdateTransform(${p.id},'pos',1,this.value)" />
+          <input type="number" step="0.2" value="${p.position[2].toFixed(2)}" oninput="edUpdateTransform(${p.id},'pos',2,this.value)" />
+        </div>
+        <div class="file-meta">Rotation Deg (Pitch, Roll, Yaw)</div>
+        <div class="ed-vec3" style="margin-bottom:6px;">
+          <input type="number" step="5" value="${p.rotationDeg[0].toFixed(1)}" oninput="edUpdateTransform(${p.id},'rot',0,this.value)" />
+          <input type="number" step="5" value="${p.rotationDeg[1].toFixed(1)}" oninput="edUpdateTransform(${p.id},'rot',1,this.value)" />
+          <input type="number" step="5" value="${p.rotationDeg[2].toFixed(1)}" oninput="edUpdateTransform(${p.id},'rot',2,this.value)" />
+        </div>
+        <div class="file-meta">Scale (X, Y, Z)</div>
+        <div class="ed-vec3">
+          <input type="number" step="0.1" min="0.01" value="${p.scale[0].toFixed(2)}" oninput="edUpdateTransform(${p.id},'scl',0,this.value)" />
+          <input type="number" step="0.1" min="0.01" value="${p.scale[1].toFixed(2)}" oninput="edUpdateTransform(${p.id},'scl',1,this.value)" />
+          <input type="number" step="0.1" min="0.01" value="${p.scale[2].toFixed(2)}" oninput="edUpdateTransform(${p.id},'scl',2,this.value)" />
+        </div>
+      `;
+
+      matBox.style.display = "block";
+      document.getElementById("edMatList").innerHTML = a.materials.map((m, mi) => {
+        const key = `${a.index}_${mi}`;
+        const ov = edMatOverrides.get(key);
+        const c = ov?.color || m.color || [255, 255, 255, 255];
+        const hex = "#" + [c[0], c[1], c[2]].map(v => v.toString(16).padStart(2, "0")).join("");
+        const texName = (ov?.clearTexture) ? null : m.diffuseTextureName;
+        const thumbUrl = texName ? `/api/editor/${encodeURIComponent(edSession.sessionId)}/texture/${encodeURIComponent(texName)}` : "";
+        return `<div class="ed-mat-card">
+          ${thumbUrl ? `<img class="ed-tex-thumb" src="${thumbUrl}" alt="" onerror="this.style.display='none'" />` : `<div class="ed-tex-thumb"></div>`}
+          <div style="flex:1; min-width:0;">
+            <div style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"><strong>${escapeHtml(m.name)}</strong></div>
+            <div class="file-meta" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(texName || "(Untextured)")}</div>
+          </div>
+          <input type="color" value="${hex}" title="Tint Color" onchange="edSetMatColor(${a.index},${mi},this.value)" style="width:28px;height:26px;padding:0;border:none;background:none;cursor:pointer;" />
+          ${texName ? `<button type="button" class="secondary" style="padding:3px 6px;font-size:0.7rem;" onclick="edClearMatTex(${a.index},${mi})" title="Clear Texture">X</button>` : ""}
+        </div>`;
+      }).join("");
+    }
+
+    window.edUpdateTransform = (id, kind, axis, raw) => {
+      if (!edSession) return;
+      const val = parseFloat(raw);
+      if (isNaN(val)) return;
+      const p = edSession.placements[id];
+      if (kind === "pos") p.position[axis] = val;
+      else if (kind === "rot") p.rotationDeg[axis] = val;
+      else if (kind === "scl") p.scale[axis] = Math.max(0.01, val);
+    };
+
+    window.edSetMatColor = (archIdx, matIdx, hex) => {
+      const r = parseInt(hex.slice(1, 3), 16), g = parseInt(hex.slice(3, 5), 16), b = parseInt(hex.slice(5, 7), 16);
+      const key = `${archIdx}_${matIdx}`;
+      const existing = edMatOverrides.get(key) || { archetypeIndex: archIdx, materialIndex: matIdx, clearTexture: false };
+      existing.color = [r, g, b, 255];
+      edMatOverrides.set(key, existing);
+      edSession.archetypes[archIdx].materials[matIdx].color = existing.color;
+    };
+
+    window.edClearMatTex = (archIdx, matIdx) => {
+      const key = `${archIdx}_${matIdx}`;
+      const existing = edMatOverrides.get(key) || { archetypeIndex: archIdx, materialIndex: matIdx };
+      existing.clearTexture = true;
+      edMatOverrides.set(key, existing);
+      edRenderInspector();
+    };
+
+    // Camera input & picking
+    edGl.oncontextmenu = e => e.preventDefault();
+    edGl.onmousedown = e => {
+      edMouse = { down: true, btn: e.button, shift: e.shiftKey, sx: e.clientX, sy: e.clientY, lx: e.clientX, ly: e.clientY, moved: 0 };
+    };
+    window.addEventListener("mouseup", e => {
+      if (edMouse.down && edMouse.btn === 0 && edMouse.moved < 5 && e.target === edGl) {
+        edPickAtScreen(e.clientX, e.clientY);
+      }
+      edMouse.down = false;
+    });
+    window.addEventListener("mousemove", e => {
+      if (!edMouse.down || !edSession) return;
+      const dx = e.clientX - edMouse.lx, dy = e.clientY - edMouse.ly;
+      edMouse.moved += Math.hypot(dx, dy);
+      edMouse.lx = e.clientX; edMouse.ly = e.clientY;
+      if (edMouse.btn === 0 && !edMouse.shift) {
+        edCam.yaw -= dx * 0.007;
+        edCam.pitch = Math.max(-1.52, Math.min(1.52, edCam.pitch + dy * 0.007));
+      } else if (edMouse.btn === 2 && !edMouse.shift) {
+        edCam.yaw -= dx * 0.005;
+        edCam.pitch = Math.max(-1.52, Math.min(1.52, edCam.pitch + dy * 0.005));
+      } else {
+        const panSpeed = edCam.dist * 0.0018;
+        const rx = Math.cos(edCam.yaw), ry = Math.sin(edCam.yaw);
+        edCam.tx -= (rx * dx + ry * dy * Math.sin(edCam.pitch)) * panSpeed;
+        edCam.ty += (ry * dx - rx * dy * Math.sin(edCam.pitch)) * panSpeed;
+        edCam.tz += dy * Math.cos(edCam.pitch) * panSpeed;
+      }
+    });
+    edGl.addEventListener("wheel", e => {
+      if (!edSession) return;
+      e.preventDefault();
+      edCam.dist = Math.max(1.5, Math.min(2000, edCam.dist * (e.deltaY > 0 ? 1.12 : 0.89)));
+    }, { passive: false });
+
+    window.addEventListener("keydown", e => {
+      if (!edSession || editorCard.style.display === "none") return;
+      if (document.activeElement && ["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName)) return;
+      const k = e.key.toLowerCase();
+      edKeys.add(k);
+      if (k === "r") edSetCameraPreset("reset");
+      if (k === "f") edFocusSelected();
+      if (k === "delete" || k === "backspace") edToggleSelectedEnabled();
+    });
+    window.addEventListener("keyup", e => edKeys.delete(e.key.toLowerCase()));
+
+    function mat4Perspective(fovy, aspect, near, far) {
+      const f = 1 / Math.tan(fovy / 2), nf = 1 / (near - far);
+      return new Float32Array([
+        f / aspect, 0, 0, 0,
+        0, f, 0, 0,
+        0, 0, (far + near) * nf, -1,
+        0, 0, 2 * far * near * nf, 0
+      ]);
+    }
+    function mat4LookAt(eye, ctr, up) {
+      let zx = eye[0] - ctr[0], zy = eye[1] - ctr[1], zz = eye[2] - ctr[2];
+      let zl = Math.hypot(zx, zy, zz) || 1; zx /= zl; zy /= zl; zz /= zl;
+      let xx = up[1] * zz - up[2] * zy, xy = up[2] * zx - up[0] * zz, xz = up[0] * zy - up[1] * zx;
+      let xl = Math.hypot(xx, xy, xz) || 1; xx /= xl; xy /= xl; xz /= xl;
+      let yx = zy * xz - zz * xy, yy = zz * xx - zx * xz, yz = zx * xy - zy * xx;
+      return new Float32Array([
+        xx, yx, zx, 0,
+        xy, yy, zy, 0,
+        xz, yz, zz, 0,
+        -(xx*eye[0]+xy*eye[1]+xz*eye[2]), -(yx*eye[0]+yy*eye[1]+yz*eye[2]), -(zx*eye[0]+zy*eye[1]+zz*eye[2]), 1
+      ]);
+    }
+    function buildModelMat(p) {
+      const d2r = Math.PI / 180;
+      const rx = p.rotationDeg[0] * d2r, ry = p.rotationDeg[1] * d2r, rz = p.rotationDeg[2] * d2r;
+      const cx = Math.cos(rx), sx = Math.sin(rx), cy = Math.cos(ry), sy = Math.sin(ry), cz = Math.cos(rz), sz = Math.sin(rz);
+      const sxv = p.scale[0], syv = p.scale[1], szv = p.scale[2];
+      const m00 = cy * cz * sxv, m01 = (sx * sy * cz - cx * sz) * syv, m02 = (cx * sy * cz + sx * sz) * szv;
+      const m10 = cy * sz * sxv, m11 = (sx * sy * sz + cx * cz) * syv, m12 = (cx * sy * sz - sx * cz) * szv;
+      const m20 = -sy * sxv,     m21 = sx * cy * syv,                 m22 = cx * cy * szv;
+      return new Float32Array([
+        m00, m10, m20, 0,
+        m01, m11, m21, 0,
+        m02, m12, m22, 0,
+        p.position[0], p.position[1], p.position[2], 1
+      ]);
+    }
+
+    function getCameraMatrices() {
+      const cp = Math.cos(edCam.pitch), sp = Math.sin(edCam.pitch);
+      const cy = Math.cos(edCam.yaw), sy = Math.sin(edCam.yaw);
+      const eye = [
+        edCam.tx + edCam.dist * cp * cy,
+        edCam.ty + edCam.dist * cp * sy,
+        edCam.tz + edCam.dist * sp
+      ];
+      const proj = mat4Perspective(45 * Math.PI / 180, (edGl.width || 800) / (edGl.height || 560), 0.25, 3000);
+      const view = mat4LookAt(eye, [edCam.tx, edCam.ty, edCam.tz], [0, 0, 1]);
+      return { eye, proj, view };
+    }
+
+    function edPickAtScreen(clientX, clientY) {
+      if (!edSession) return;
+      const rect = edGl.getBoundingClientRect();
+      const nx = ((clientX - rect.left) / rect.width) * 2 - 1;
+      const ny = 1 - ((clientY - rect.top) / rect.height) * 2;
+      const { eye, proj, view } = getCameraMatrices();
+      // Approximate ray direction in Z-up space from view basis
+      let fx = edCam.tx - eye[0], fy = edCam.ty - eye[1], fz = edCam.tz - eye[2];
+      const fl = Math.hypot(fx, fy, fz) || 1; fx /= fl; fy /= fl; fz /= fl;
+      let rx = fy * 1 - fz * 0, ry = fz * 0 - fx * 1, rz = 0;
+      const rl = Math.hypot(rx, ry, rz) || 1; rx /= rl; ry /= rl;
+      const ux = ry * fz - rz * fy, uy = rz * fx - rx * fz, uz = rx * fy - ry * fx;
+      const tanF = Math.tan(22.5 * Math.PI / 180), asp = rect.width / rect.height;
+      let dx = fx + rx * nx * tanF * asp + ux * ny * tanF;
+      let dy = fy + ry * nx * tanF * asp + uy * ny * tanF;
+      let dz = fz + rz * nx * tanF * asp + uz * ny * tanF;
+      const dl = Math.hypot(dx, dy, dz) || 1; dx /= dl; dy /= dl; dz /= dl;
+
+      let bestId = -1, bestDist = Infinity;
+      for (const p of edSession.placements) {
+        if (!p.enabled) continue;
+        const a = edSession.archetypes[p.archetypeIndex];
+        const bmin = [
+          p.position[0] + a.boundsMin[0] * Math.abs(p.scale[0]),
+          p.position[1] + a.boundsMin[1] * Math.abs(p.scale[1]),
+          p.position[2] + a.boundsMin[2] * Math.abs(p.scale[2])
+        ];
+        const bmax = [
+          p.position[0] + a.boundsMax[0] * Math.abs(p.scale[0]),
+          p.position[1] + a.boundsMax[1] * Math.abs(p.scale[1]),
+          p.position[2] + a.boundsMax[2] * Math.abs(p.scale[2])
+        ];
+        let tmin = -Infinity, tmax = Infinity;
+        for (let k = 0; k < 3; k++) {
+          const dir = k === 0 ? dx : k === 1 ? dy : dz;
+          const orig = eye[k];
+          if (Math.abs(dir) < 1e-6) { if (orig < bmin[k] || orig > bmax[k]) { tmin = 1; tmax = -1; break; } }
+          else {
+            let t1 = (bmin[k] - orig) / dir, t2 = (bmax[k] - orig) / dir;
+            if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+            tmin = Math.max(tmin, t1); tmax = Math.min(tmax, t2);
+          }
+        }
+        if (tmax >= Math.max(0, tmin) && tmin < bestDist) {
+          bestDist = tmin; bestId = p.id;
+        }
+      }
+      if (bestId >= 0) edSelect(bestId);
+    }
+
+    function edRenderLoop() {
+      if (!edSession || editorCard.style.display === "none") {
+        requestAnimationFrame(edRenderLoop);
+        return;
+      }
+
+      // WASD fly movement
+      if (edKeys.size > 0) {
+        const spd = Math.max(0.25, edCam.dist * 0.025);
+        const fx = -Math.cos(edCam.yaw), fy = -Math.sin(edCam.yaw);
+        const rx = -fy, ry = fx;
+        if (edKeys.has("w")) { edCam.tx += fx * spd; edCam.ty += fy * spd; }
+        if (edKeys.has("s")) { edCam.tx -= fx * spd; edCam.ty -= fy * spd; }
+        if (edKeys.has("d")) { edCam.tx += rx * spd; edCam.ty += ry * spd; }
+        if (edKeys.has("a")) { edCam.tx -= rx * spd; edCam.ty -= ry * spd; }
+        if (edKeys.has("e")) { edCam.tz += spd; }
+        if (edKeys.has("q")) { edCam.tz -= spd; }
+      }
+
+      const w = edGl.clientWidth || 800, h = edGl.clientHeight || 560;
+      if (edGl.width !== w || edGl.height !== h) {
+        edGl.width = w; edGl.height = h;
+        edHud.width = w; edHud.height = h;
+      }
+
+      const gl = edGlCtx;
+      gl.viewport(0, 0, w, h);
+      gl.clearColor(edOpts.night ? 0.03 : 0.07, edOpts.night ? 0.04 : 0.10, edOpts.night ? 0.08 : 0.16, 1.0);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.DEPTH_TEST);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
+      const { proj, view } = getCameraMatrices();
+      gl.useProgram(edProg);
+      gl.uniformMatrix4fv(gl.getUniformLocation(edProg, "uProj"), false, proj);
+      gl.uniformMatrix4fv(gl.getUniformLocation(edProg, "uView"), false, view);
+
+      const nightVal = parseFloat(document.getElementById("nightLightScale").value) || 0.45;
+      gl.uniform1f(gl.getUniformLocation(edProg, "uLightScale"), edOpts.night ? nightVal : 1.0);
+
+      const aPos = gl.getAttribLocation(edProg, "aPos");
+      const aNorm = gl.getAttribLocation(edProg, "aNorm");
+      const aUv = gl.getAttribLocation(edProg, "aUv");
+      const aCol = gl.getAttribLocation(edProg, "aCol");
+      const uModel = gl.getUniformLocation(edProg, "uModel");
+      const uTex = gl.getUniformLocation(edProg, "uTex");
+      const uUseTex = gl.getUniformLocation(edProg, "uUseTex");
+      const uMatCol = gl.getUniformLocation(edProg, "uMatCol");
+      const uHighlight = gl.getUniformLocation(edProg, "uHighlight");
+
+      const drawMode = edOpts.wireframe ? gl.LINES : gl.TRIANGLES;
+
+      for (const p of edSession.placements) {
+        if (!p.enabled) continue;
+        const arch = edSession.archetypes[p.archetypeIndex];
+        const gpu = edArchetypeMeshes[p.archetypeIndex];
+        if (!gpu) continue;
+
+        gl.uniformMatrix4fv(uModel, false, buildModelMat(p));
+
+        gl.bindBuffer(gl.ARRAY_BUFFER, gpu.posBuf);
+        gl.enableVertexAttribArray(aPos);
+        gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, 0, 0);
+
+        gl.bindBuffer(gl.ARRAY_BUFFER, gpu.normBuf);
+        gl.enableVertexAttribArray(aNorm);
+        gl.vertexAttribPointer(aNorm, 3, gl.FLOAT, false, 0, 0);
+
+        gl.bindBuffer(gl.ARRAY_BUFFER, gpu.uvBuf);
+        gl.enableVertexAttribArray(aUv);
+        gl.vertexAttribPointer(aUv, 2, gl.FLOAT, false, 0, 0);
+
+        gl.bindBuffer(gl.ARRAY_BUFFER, gpu.colBuf);
+        gl.enableVertexAttribArray(aCol);
+        gl.vertexAttribPointer(aCol, 4, gl.UNSIGNED_BYTE, true, 0, 0);
+
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gpu.idxBuf);
+
+        const isSel = p.id === edSelectedId;
+        const chunkIdx = edChunkAssignments[p.id] || 0;
+        const chunkRgb = ED_PALETTE[chunkIdx % ED_PALETTE.length];
+        if (isSel) gl.uniform3f(uHighlight, 0.25, 0.65, 1.0);
+        else if (edOpts.chunkColors) gl.uniform3f(uHighlight, chunkRgb[0], chunkRgb[1], chunkRgb[2]);
+        else gl.uniform3f(uHighlight, 0, 0, 0);
+
+        for (const r of gpu.ranges) {
+          const mat = arch.materials[r.matIdx] || { color: [255, 255, 255, 255] };
+          const ov = edMatOverrides.get(`${arch.index}_${r.matIdx}`);
+          const texName = ov?.clearTexture ? null : mat.diffuseTextureName;
+          const tex = (edOpts.textured && texName) ? edTexCache.get(texName.toLowerCase()) : null;
+
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D, tex || edWhiteTex);
+          gl.uniform1i(uTex, 0);
+          gl.uniform1f(uUseTex, tex ? 1.0 : 0.0);
+
+          const c = ov?.color || mat.color || [255, 255, 255, 255];
+          if (edOpts.chunkColors && !isSel) {
+            gl.uniform4f(uMatCol, chunkRgb[0], chunkRgb[1], chunkRgb[2], 1.0);
+          } else {
+            gl.uniform4f(uMatCol, c[0] / 255, c[1] / 255, c[2] / 255, c[3] / 255);
+          }
+          gl.drawElements(drawMode, r.count, gl.UNSIGNED_SHORT, r.start * 2);
+        }
+      }
+
+      // 2D Overlay for Selection AABB, COL3 boxes/spheres, Vehicle Dummies & Lights
+      edDrawHudOverlay(w, h, proj, view);
+      requestAnimationFrame(edRenderLoop);
+    }
+
+    function projectWorldToScreen(pt, proj, view, w, h) {
+      const vx = view[0]*pt[0] + view[4]*pt[1] + view[8]*pt[2] + view[12];
+      const vy = view[1]*pt[0] + view[5]*pt[1] + view[9]*pt[2] + view[13];
+      const vz = view[2]*pt[0] + view[6]*pt[1] + view[10]*pt[2] + view[14];
+      const vw = view[3]*pt[0] + view[7]*pt[1] + view[11]*pt[2] + view[15];
+      const px = proj[0]*vx + proj[4]*vy + proj[8]*vz + proj[12]*vw;
+      const py = proj[1]*vx + proj[5]*vy + proj[9]*vz + proj[13]*vw;
+      const pw = proj[3]*vx + proj[7]*vy + proj[11]*vz + proj[15]*vw;
+      if (pw <= 0.05) return null;
+      return [(px / pw * 0.5 + 0.5) * w, (0.5 - py / pw * 0.5) * h];
+    }
+
+    function drawWireBox(ctx, bmin, bmax, color, dash, modelMat, proj, view, w, h) {
+      const pts = [
+        [bmin[0],bmin[1],bmin[2]], [bmax[0],bmin[1],bmin[2]], [bmax[0],bmax[1],bmin[2]], [bmin[0],bmax[1],bmin[2]],
+        [bmin[0],bmin[1],bmax[2]], [bmax[0],bmin[1],bmax[2]], [bmax[0],bmax[1],bmax[2]], [bmin[0],bmax[1],bmax[2]]
+      ].map(c => {
+        const wp = modelMat ? [
+          modelMat[0]*c[0] + modelMat[4]*c[1] + modelMat[8]*c[2] + modelMat[12],
+          modelMat[1]*c[0] + modelMat[5]*c[1] + modelMat[9]*c[2] + modelMat[13],
+          modelMat[2]*c[0] + modelMat[6]*c[1] + modelMat[10]*c[2] + modelMat[14]
+        ] : c;
+        return projectWorldToScreen(wp, proj, view, w, h);
+      });
+      const edges = [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]];
+      ctx.save();
+      ctx.strokeStyle = color;
+      if (dash) ctx.setLineDash([4, 4]);
+      ctx.lineWidth = 1.4;
+      for (const [i, j] of edges) {
+        if (!pts[i] || !pts[j]) continue;
+        ctx.beginPath(); ctx.moveTo(pts[i][0], pts[i][1]); ctx.lineTo(pts[j][0], pts[j][1]); ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function edDrawHudOverlay(w, h, proj, view) {
+      const ctx = edHudCtx;
+      ctx.clearRect(0, 0, w, h);
+      if (!edSession) return;
+
+      if (edSelectedId >= 0 && edSession.placements[edSelectedId]) {
+        const p = edSession.placements[edSelectedId];
+        const a = edSession.archetypes[p.archetypeIndex];
+        const mm = buildModelMat(p);
+        drawWireBox(ctx, a.boundsMin, a.boundsMax, "#38bdf8", false, mm, proj, view, w, h);
+
+        if (edOpts.showCol) {
+          for (const b of a.colBoxes) drawWireBox(ctx, b.min, b.max, "rgba(74, 222, 128, 0.85)", true, mm, proj, view, w, h);
+          for (const s of a.colSpheres) {
+            const sc = projectWorldToScreen([mm[0]*s.center[0]+mm[4]*s.center[1]+mm[8]*s.center[2]+mm[12], mm[1]*s.center[0]+mm[5]*s.center[1]+mm[9]*s.center[2]+mm[13], mm[2]*s.center[0]+mm[6]*s.center[1]+mm[10]*s.center[2]+mm[14]], proj, view, w, h);
+            if (sc) {
+              ctx.beginPath(); ctx.arc(sc[0], sc[1], 7, 0, Math.PI * 2);
+              ctx.strokeStyle = "#34d399"; ctx.stroke();
+            }
+          }
+        }
+        if (edOpts.showDummies) {
+          ctx.font = "11px Segoe UI, sans-serif";
+          for (const d of a.dummies) {
+            if (d.name === "chassis" || d.name === "wheel" || d.name.endsWith("_ok") || d.name.endsWith("_dam")) continue;
+            const sc = projectWorldToScreen([mm[0]*d.position[0]+mm[4]*d.position[1]+mm[8]*d.position[2]+mm[12], mm[1]*d.position[0]+mm[5]*d.position[1]+mm[9]*d.position[2]+mm[13], mm[2]*d.position[0]+mm[6]*d.position[1]+mm[10]*d.position[2]+mm[14]], proj, view, w, h);
+            if (!sc) continue;
+            ctx.fillStyle = "#f59e0b"; ctx.beginPath(); ctx.arc(sc[0], sc[1], 4, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = "#fde68a"; ctx.fillText(d.name, sc[0] + 6, sc[1] + 3);
+          }
+          for (const l of a.lights) {
+            const sc = projectWorldToScreen([mm[0]*l.position[0]+mm[4]*l.position[1]+mm[8]*l.position[2]+mm[12], mm[1]*l.position[0]+mm[5]*l.position[1]+mm[9]*l.position[2]+mm[13], mm[2]*l.position[0]+mm[6]*l.position[1]+mm[10]*l.position[2]+mm[14]], proj, view, w, h);
+            if (!sc) continue;
+            ctx.fillStyle = `rgb(${l.color[0]},${l.color[1]},${l.color[2]})`;
+            ctx.beginPath(); ctx.arc(sc[0], sc[1], 5, 0, Math.PI * 2); ctx.fill();
+          }
+        }
+      }
+
+      const active = edSession.placements.filter(p => p.enabled).length;
+      document.getElementById("edHudStats").textContent =
+        `${edSession.mapName} | Active: ${active}/${edSession.placements.length} | Textures: ${edTexCache.size}/${edSession.textureNames.length}`;
+    }
+  </script>
+</body>
+</html>

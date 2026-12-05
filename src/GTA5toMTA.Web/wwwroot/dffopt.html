@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>GTA5toMTA — DFF size reducer</title>
+  <style>
+    :root {
+      --bg: #0f1218; --panel: #171c26; --panel-2: #1e2533; --border: #2a3345;
+      --text: #e8edf5; --muted: #93a1b8; --accent: #3b82f6; --accent-hover: #2563eb;
+      --ok: #22c55e; --warn: #f59e0b; --err: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
+    .container { max-width: 1120px; margin: 0 auto; padding: 28px 20px 60px; }
+    header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 22px; }
+    h1 { margin: 0; font-size: 1.65rem; letter-spacing: -0.02em; }
+    .subtitle { color: var(--muted); font-size: 0.92rem; margin-top: 2px; }
+    a { color: var(--accent); }
+    .badge { background: var(--panel-2); border: 1px solid var(--border); padding: 6px 12px; border-radius: 999px; font-size: 0.8rem; color: var(--muted); text-decoration: none; }
+    .grid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 18px; }
+    @media (max-width: 880px) { .grid { grid-template-columns: 1fr; } }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 18px; }
+    .card h2 { margin: 0 0 12px; font-size: 1.05rem; font-weight: 600; }
+    .dropzone { border: 2px dashed var(--border); border-radius: 10px; padding: 28px 16px; text-align: center; background: var(--panel-2); cursor: pointer; transition: border-color .15s, background .15s; }
+    .dropzone.drag { border-color: var(--accent); background: #1b2740; }
+    .muted { color: var(--muted); font-size: 0.86rem; }
+    .files { margin-top: 10px; max-height: 180px; overflow: auto; font-size: 0.85rem; }
+    .files div { display: flex; justify-content: space-between; border-bottom: 1px solid var(--border); padding: 3px 0; }
+    label { display: block; font-size: 0.86rem; color: var(--muted); margin: 10px 0 4px; }
+    select, input[type=number], textarea { width: 100%; background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 7px 9px; font: inherit; }
+    textarea { min-height: 90px; font-family: Consolas, monospace; font-size: 0.8rem; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .check { display: flex; align-items: center; gap: 8px; margin: 6px 0; font-size: 0.9rem; color: var(--text); }
+    .check input { width: auto; }
+    details { margin-top: 10px; }
+    summary { cursor: pointer; color: var(--muted); font-size: 0.88rem; }
+    .btn, button { display: inline-block; background: var(--accent); color: #fff; border: 0; border-radius: 8px; padding: 9px 16px; font: inherit; font-weight: 600; cursor: pointer; text-decoration: none; }
+    .btn:hover, button:hover { background: var(--accent-hover); }
+    button:disabled { opacity: .5; cursor: default; }
+    .btn.secondary, button.secondary { background: var(--panel-2); border: 1px solid var(--border); color: var(--text); }
+    .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; align-items: center; }
+    .bar { height: 6px; background: var(--panel-2); border-radius: 99px; overflow: hidden; margin-top: 10px; }
+    .bar > div { height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+    .error { color: var(--err); margin-top: 10px; white-space: pre-wrap; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.86rem; margin-top: 8px; }
+    th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--muted); font-weight: 500; }
+    td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .st-Optimized, .st-DryRun { color: var(--ok); } .st-Unchanged { color: var(--muted); } .st-Failed { color: var(--err); }
+    .detail { background: var(--panel-2); border-radius: 8px; padding: 10px 12px; margin: 6px 0 12px; font-size: 0.82rem; }
+    .detail ul { margin: 4px 0; padding-left: 18px; }
+    .ok { color: var(--ok); } .fail { color: var(--err); } .warn { color: var(--warn); }
+    .preview { max-width: 100%; border-radius: 8px; margin-top: 8px; background: #f8f8f8; }
+    .summary { display: flex; gap: 18px; flex-wrap: wrap; margin: 4px 0 10px; }
+    .summary div { background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 8px 14px; }
+    .summary b { display: block; font-size: 1.15rem; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div>
+      <h1>DFF size reducer</h1>
+      <div class="subtitle">Upload GTA SA / MTA .dff files (vehicles, map objects, props, peds) and get smaller copies that load the same way. Originals are never changed.</div>
+    </div>
+    <a class="badge" href="/">&larr; Converter</a>
+  </header>
+
+  <div class="grid">
+    <div class="card">
+      <h2>1. Files</h2>
+      <div id="drop" class="dropzone">
+        <div><b>Drop .dff files or folders here</b>, or click to choose</div>
+        <div class="muted">Put each model's .txd next to it (same name) for texture hints and for hidden-face removal.</div>
+      </div>
+      <input id="pick" type="file" multiple accept=".dff,.txd" style="display:none" />
+      <input id="pickDir" type="file" webkitdirectory style="display:none" />
+      <div class="actions"><button type="button" class="secondary" id="btnDir">Choose a folder</button><button type="button" class="secondary" id="btnClear">Clear</button><span id="count" class="muted"></span></div>
+      <div id="files" class="files"></div>
+    </div>
+
+    <div class="card">
+      <h2>2. Options</h2>
+      <div class="row">
+        <div>
+          <label for="preset">Simplification</label>
+          <select id="preset">
+            <option value="lossless">Lossless only (no shape change)</option>
+            <option value="light">Light (keep 85% of triangles)</option>
+            <option value="medium">Medium (keep 60%)</option>
+            <option value="heavy">Heavy (keep 35%)</option>
+            <option value="custom">Custom ratio…</option>
+          </select>
+        </div>
+        <div>
+          <label for="profile">Model type</label>
+          <select id="profile">
+            <option value="auto">Auto-detect</option>
+            <option value="vehicle">Vehicle</option>
+            <option value="map">Map object</option>
+            <option value="prop">Prop</option>
+            <option value="ped">Ped (skinned)</option>
+          </select>
+        </div>
+      </div>
+      <div class="row">
+        <div id="customBox" style="display:none">
+          <label for="ratio">Keep this share of triangles (%)</label>
+          <input id="ratio" type="number" min="5" max="100" value="70" />
+        </div>
+        <div>
+          <label for="triangles">…or a total triangle target</label>
+          <input id="triangles" type="number" min="0" placeholder="off" />
+        </div>
+      </div>
+      <label class="check"><input type="checkbox" id="removeHidden" /> Remove hidden faces (enclosed by opaque geometry)</label>
+      <label class="check"><input type="checkbox" id="preview" checked /> Preview images (original vs reduced)</label>
+      <label class="check"><input type="checkbox" id="dryRun" /> Dry run: report the savings, write nothing</label>
+      <details>
+        <summary>Advanced</summary>
+        <div class="row">
+          <div>
+            <label for="primitives">Index format</label>
+            <select id="primitives"><option value="">Auto (strips if smaller)</option><option value="keep">Keep the original type</option><option value="list">Triangle lists</option><option value="strip">Triangle strips</option></select>
+          </div>
+          <div>
+            <label for="txdMax">Shrink uploaded TXDs to at most (px)</label>
+            <select id="txdMax"><option value="0">Do not change TXDs</option><option>2048</option><option>1024</option><option>512</option><option>256</option></select>
+          </div>
+        </div>
+        <label class="check"><input type="checkbox" id="no-cleanup" /> Skip lossless cleanup</label>
+        <label class="check"><input type="checkbox" id="no-index" /> Skip index reordering</label>
+        <label class="check"><input type="checkbox" id="no-trim" /> Skip data trimming</label>
+        <label class="check"><input type="checkbox" id="forceLossySkinned" /> Allow lossy steps on skinned models</label>
+        <label for="profileJson">Profile JSON (optional; overrides the model type)</label>
+        <textarea id="profileJson" placeholder='{ "Base": "vehicle", "ProtectFrames": ["wheel*", "*light*", "bonnet*"] }'></textarea>
+      </details>
+      <div class="actions"><button type="button" id="btnRun" disabled>Reduce</button><span id="status" class="muted"></span></div>
+      <div class="bar"><div id="barFill"></div></div>
+      <div id="err" class="error"></div>
+    </div>
+  </div>
+
+  <div class="card" id="resultsCard" style="display:none; margin-top:18px">
+    <h2>3. Results</h2>
+    <div id="summary" class="summary"></div>
+    <div class="actions" id="downloads"></div>
+    <table><thead><tr><th>File</th><th>Status</th><th class="num">Before</th><th class="num">After</th><th class="num">Saved</th><th class="num">Triangles</th><th></th></tr></thead><tbody id="rows"></tbody></table>
+    <div id="txdResults"></div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  let files = []; // { file, path }
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const kb = n => n >= 1048576 ? (n / 1048576).toFixed(2) + " MB" : (n / 1024).toFixed(1) + " KB";
+  const okExt = p => /\.(dff|txd)$/i.test(p);
+
+  function add(list) {
+    for (const { file, path } of list) {
+      if (!okExt(path) || files.some(f => f.path === path)) continue;
+      files.push({ file, path });
+    }
+    render();
+  }
+  function render() {
+    const dff = files.filter(f => /\.dff$/i.test(f.path)).length;
+    $("count").textContent = files.length ? `${dff} DFF, ${files.length - dff} TXD` : "";
+    $("files").innerHTML = files.map(f => `<div><span>${esc(f.path)}</span><span class="muted">${kb(f.file.size)}</span></div>`).join("");
+    $("btnRun").disabled = files.length === 0;
+  }
+  async function readEntry(entry, prefix) {
+    if (entry.isFile) return [await new Promise(r => entry.file(f => r({ file: f, path: prefix + f.name })))];
+    if (!entry.isDirectory) return [];
+    const reader = entry.createReader(), out = [];
+    while (true) {
+      const batch = await new Promise(r => reader.readEntries(r));
+      if (!batch.length) break;
+      for (const e of batch) out.push(...await readEntry(e, prefix + entry.name + "/"));
+    }
+    return out;
+  }
+
+  const drop = $("drop");
+  drop.addEventListener("click", () => $("pick").click());
+  $("btnDir").addEventListener("click", () => $("pickDir").click());
+  $("btnClear").addEventListener("click", () => { files = []; render(); });
+  $("pick").addEventListener("change", e => add([...e.target.files].map(f => ({ file: f, path: f.name }))));
+  $("pickDir").addEventListener("change", e => add([...e.target.files].map(f => ({ file: f, path: f.webkitRelativePath || f.name }))));
+  ["dragenter", "dragover"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add("drag"); }));
+  ["dragleave", "drop"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove("drag"); }));
+  drop.addEventListener("drop", async e => {
+    const items = [...(e.dataTransfer.items || [])].map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+    if (items.length) { const all = []; for (const en of items) all.push(...await readEntry(en, "")); add(all); }
+    else add([...e.dataTransfer.files].map(f => ({ file: f, path: f.name })));
+  });
+  $("preset").addEventListener("change", () => { $("customBox").style.display = $("preset").value === "custom" ? "" : "none"; });
+
+  $("btnRun").addEventListener("click", () => {
+    $("err").textContent = "";
+    const fd = new FormData();
+    for (const f of files) fd.append("files", f.file, f.path);
+    const preset = $("preset").value;
+    fd.append("preset", preset === "custom" ? ($("ratio").value + "%") : preset);
+    if (+$("triangles").value > 0) fd.append("triangles", $("triangles").value);
+    fd.append("profile", $("profile").value);
+    if ($("profileJson").value.trim()) fd.append("profileJson", $("profileJson").value);
+    if ($("primitives").value) fd.append("primitives", $("primitives").value);
+    fd.append("txdMaxSize", $("txdMax").value);
+    for (const id of ["removeHidden", "preview", "dryRun", "no-cleanup", "no-index", "no-trim", "forceLossySkinned"])
+      if ($(id).checked) fd.append(id, "true");
+
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", "/api/dffopt");
+    xhr.upload.onprogress = e => { if (e.lengthComputable) { $("barFill").style.width = (80 * e.loaded / e.total) + "%"; $("status").textContent = "Uploading…"; } };
+    xhr.upload.onload = () => { $("barFill").style.width = "85%"; $("status").textContent = "Reducing and checking…"; };
+    xhr.onload = () => {
+      $("btnRun").disabled = false;
+      $("barFill").style.width = "100%";
+      let data; try { data = JSON.parse(xhr.responseText); } catch { data = { error: xhr.responseText || ("HTTP " + xhr.status) }; }
+      if (xhr.status !== 200 || data.error) { $("status").textContent = ""; $("err").textContent = data.error || ("HTTP " + xhr.status); return; }
+      $("status").textContent = "Done.";
+      show(data);
+    };
+    xhr.onerror = () => { $("btnRun").disabled = false; $("err").textContent = "The upload failed (is the server running?)."; };
+    $("btnRun").disabled = true;
+    $("barFill").style.width = "0";
+    xhr.send(fd);
+  });
+
+  function show(data) {
+    $("resultsCard").style.display = "";
+    const r = data.report;
+    const fileUrl = rel => `/api/dffopt/${data.jobId}/file/${rel.split("/").map(encodeURIComponent).join("/")}`;
+    if (r) {
+      const saved = r.totalBefore > 0 ? (100 * (r.totalBefore - r.totalAfter) / r.totalBefore).toFixed(1) : "0";
+      $("summary").innerHTML = `<div><span class="muted">Files</span><b>${r.files}</b></div><div><span class="muted">Reduced</span><b class="ok">${r.optimized}</b></div>`
+        + `<div><span class="muted">Unchanged</span><b>${r.unchanged}</b></div><div><span class="muted">Failed</span><b class="${r.failed ? "fail" : ""}">${r.failed}</b></div>`
+        + `<div><span class="muted">${data.dryRun ? "Would save" : "Saved"}</span><b>${kb(r.totalBefore - r.totalAfter)} (${saved}%)</b></div>`;
+    } else $("summary").innerHTML = "";
+    $("downloads").innerHTML = (data.hasZip ? `<a class="btn" href="/api/dffopt/${data.jobId}/zip">Download all (.zip)</a>` : "")
+      + (data.files || []).filter(f => /report\.(json|txt)$/.test(f)).map(f => `<a class="btn secondary" href="${fileUrl(f)}">${esc(f)}</a>`).join("");
+    const rows = [];
+    for (const f of (r ? r.results : [])) {
+      const id = "d" + rows.length;
+      const out = (data.files || []).find(x => x === f.file.replace(/\\/g, "/"));
+      const png = (data.files || []).find(x => x === f.file.replace(/\\/g, "/").replace(/\.dff$/i, ".compare.png"));
+      const savedPct = f.sizeBefore > 0 ? (100 * (f.sizeBefore - f.sizeAfter) / f.sizeBefore).toFixed(1) + "%" : "";
+      rows.push(`<tr><td>${esc(f.file)}${out ? ` <a href="${fileUrl(out)}">download</a>` : ""}</td><td class="st-${esc(f.status)}">${esc(f.status)}${f.reason ? `<div class="muted">${esc(f.reason)}</div>` : ""}</td>`
+        + `<td class="num">${kb(f.sizeBefore)}</td><td class="num">${kb(f.sizeAfter)}</td><td class="num">${savedPct}</td><td class="num">${f.trianglesBefore} &rarr; ${f.status === "Failed" ? "–" : f.trianglesAfter}</td>`
+        + `<td><a href="#" data-t="${id}">details</a></td></tr>`
+        + `<tr id="${id}" style="display:none"><td colspan="7"><div class="detail">`
+        + `<div class="muted">kind ${esc(f.kind)}, profile ${esc(f.profile)}</div><ul>`
+        + (f.steps || []).map(s => `<li>Step ${s.step} ${esc(s.name)}: ${esc(s.detail)} &rarr; ${kb(s.sizeAfter)}</li>`).join("") + `</ul>`
+        + (f.validation && f.validation.length ? `<div>Checks:</div><ul>` + f.validation.map(c => `<li class="${c.passed ? "ok" : "fail"}">${c.passed ? "ok" : "FAIL"} ${esc(c.name)}: ${esc(c.detail)}</li>`).join("") + `</ul>` : "")
+        + (f.warnings && f.warnings.length ? `<ul>` + f.warnings.map(w => `<li class="warn">${esc(w)}</li>`).join("") + `</ul>` : "")
+        + (f.textureHints && f.textureHints.length ? `<div>Textures:</div><ul>` + f.textureHints.map(h => `<li>${esc(h.texture)}: ${esc(h.issue)}</li>`).join("") + `</ul>` : "")
+        + (png ? `<img class="preview" loading="lazy" src="${fileUrl(png)}" alt="original (top) and reduced (bottom)" /><div class="muted">Top: original. Bottom: reduced. Views: 3/4, side, top.</div>` : "")
+        + `</div></td></tr>`);
+    }
+    $("rows").innerHTML = rows.join("");
+    $("rows").querySelectorAll("a[data-t]").forEach(a => a.addEventListener("click", e => { e.preventDefault(); const tr = $(a.dataset.t); tr.style.display = tr.style.display ? "" : "none"; }));
+    $("txdResults").innerHTML = (data.txd || []).length ? `<h2 style="margin-top:16px">TXDs</h2><table><thead><tr><th>File</th><th>Status</th><th class="num">Before</th><th class="num">After</th><th>Changes</th></tr></thead><tbody>`
+      + data.txd.map(t => `<tr><td>${esc(t.file)}</td><td class="st-${esc(t.status)}">${esc(t.status)}${t.reason ? `<div class="muted">${esc(t.reason)}</div>` : ""}</td><td class="num">${kb(t.sizeBefore)}</td><td class="num">${kb(t.sizeAfter)}</td>`
+        + `<td>${(t.textures || []).filter(x => x.action !== "kept").map(x => `${esc(x.name)}: ${esc(x.before)} &rarr; ${esc(x.after)}`).join("<br>") || '<span class="muted">none</span>'}</td></tr>`).join("") + `</tbody></table>` : "";
+  }
+})();
+</script>
+</body>
+</html>
