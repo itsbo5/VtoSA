@@ -56,7 +56,6 @@ The converter can:
 - Generate collision damage zones.
 - Produce a suggested `handling.cfg` configuration.
 
-More details are available in [docs/VEHICLE_DAMAGE.md](docs/VEHICLE_DAMAGE.md).
 
 ## MTA resource generation
 
@@ -141,9 +140,6 @@ The output directory contains the converted assets and a `reports/` folder.
 
 The DFF optimizer supports lossless cleanup, stripping, trimming, optional hidden-face removal and mesh simplification. Its simplification presets are `light`, `medium` and `heavy`.
 
-See [docs/DFF_OPTIMIZER.md](docs/DFF_OPTIMIZER.md) for details.
-
-Model ID management uses `model_ids.json` by default. See [docs/PART8_FIXES.md](docs/PART8_FIXES.md#87-model-id-registry).
 
 ## Conversion options
 
