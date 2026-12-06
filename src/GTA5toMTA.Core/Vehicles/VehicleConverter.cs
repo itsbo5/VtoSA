@@ -294,7 +294,7 @@ namespace GTA5toMTA.Core.Vehicles
 
             // Extract triangles bucketed by GTA SA part name ("chassis", "door_lf_ok", "wheel", etc.)
             var partBuckets = new Dictionary<string, PartMeshAccumulator>(StringComparer.OrdinalIgnoreCase);
-            var ctx = new ExtractContext(profile, result) { CutoutTextures = cutoutTextures };
+            var ctx = new ExtractContext(profile, result, config) { CutoutTextures = cutoutTextures };
             string mainLabel = mainFileName ?? $"{vehicleName}.yft";
             string hiLabel = hiFileName ?? $"{vehicleName}_hi.yft";
             ExtractDrawableIntoParts(meshDrawable, meshBones, meshBoneMatrices, config, partBuckets, ctx,
@@ -548,7 +548,7 @@ namespace GTA5toMTA.Core.Vehicles
 
             int liveryTris = 0;
             foreach (var part in processedParts)
-                liveryTris += AddLiveryLayers(part.Mesh, profile);
+                liveryTris += AddLiveryLayers(part.Mesh, profile, config);
             if (liveryTris > 0)
                 result.Logs.Add($"Livery: added {liveryTris} decal triangle(s) sampling DiffuseSampler2 on UV2.");
             result.Stage("normals+livery", processedParts.Select(p => p.Mesh), $"{result.NormalsRepaired} normals replaced (geometry unchanged), +{liveryTris} livery triangles");
@@ -1126,13 +1126,15 @@ namespace GTA5toMTA.Core.Vehicles
         private sealed class ExtractContext
         {
             public VehicleProfile Profile { get; }
+            public ConversionConfig Config { get; }
             /// <summary>Textures that are mostly transparent (cut-out stickers): their materials go to the translucent atomic.</summary>
             public ISet<string> CutoutTextures { get; set; }
             private readonly VehicleConversionResult _result;
-            public ExtractContext(VehicleProfile profile, VehicleConversionResult result)
+            public ExtractContext(VehicleProfile profile, VehicleConversionResult result, ConversionConfig config = null)
             {
                 Profile = profile;
                 _result = result;
+                Config = config;
             }
             public VehicleConversionResult Result => _result;
 
@@ -1154,7 +1156,7 @@ namespace GTA5toMTA.Core.Vehicles
         }
 
         /// <summary>Splits a part into an opaque mesh and a translucent mesh (materials with HasAlpha).</summary>
-        private static IEnumerable<MeshData> SplitOpaqueAndTranslucent(MeshData mesh)
+        internal static IEnumerable<MeshData> SplitOpaqueAndTranslucent(MeshData mesh)
         {
             bool anyAlpha = mesh.Materials.Any(m => m.HasAlpha);
             bool anyOpaque = mesh.Materials.Any(m => !m.HasAlpha);
@@ -1205,7 +1207,7 @@ namespace GTA5toMTA.Core.Vehicles
         }
 
         /// <summary>Records the wheel mesh size (local to its dummy): diameter from the Y/Z extent, width from X.</summary>
-        private static void MeasureWheel(MeshData wheel, VehicleConversionResult result)
+        internal static void MeasureWheel(MeshData wheel, VehicleConversionResult result)
         {
             if (wheel.Vertices.Count == 0) return;
             var bb = BoundingBox3.FromVertices(wheel.Vertices);
@@ -1217,7 +1219,7 @@ namespace GTA5toMTA.Core.Vehicles
                 result.Warnings.Add($"Wheel mesh centre is {result.WheelCenterOffset * 100f:F1} cm from its dummy in the rolling plane; the wheel will wobble when it spins.");
         }
 
-        private static int AddFrame(DffScene scene, string name, int parentIndex, Vector3 pos, Matrix4x4 rotation)
+        internal static int AddFrame(DffScene scene, string name, int parentIndex, Vector3 pos, Matrix4x4 rotation)
         {
             int idx = scene.Frames.Count;
             scene.Frames.Add(new DffFrameNode
@@ -1277,7 +1279,7 @@ namespace GTA5toMTA.Core.Vehicles
         /// Brake, reverse and indicator lenses have no marker of their own in SA: they carry the tail (rear) or head
         /// (front) light marker of their side, so they light with those.
         /// </summary>
-        private static void PlaceLightDummiesOnLenses(DffScene scene, VehicleProfile profile, Dictionary<string, int> boneByName, VehicleConversionResult result)
+        internal static void PlaceLightDummiesOnLenses(DffScene scene, VehicleProfile profile, Dictionary<string, int> boneByName, VehicleConversionResult result)
         {
             var world = FrameWorld(scene);
             bool HasBone(params string[] n) => n.Any(x => boneByName != null && boneByName.ContainsKey(x));
@@ -1317,7 +1319,7 @@ namespace GTA5toMTA.Core.Vehicles
                                 "; each carries the SA head (front half) or tail (rear half) marker of its side - SA has no separate brake, reverse or indicator lights (brake brightens the tail lights).");
         }
 
-        private static int AddFrame(DffScene scene, string name, int parentIndex, Vector3 pos)
+        internal static int AddFrame(DffScene scene, string name, int parentIndex, Vector3 pos)
         {
             int idx = scene.Frames.Count;
             scene.Frames.Add(new DffFrameNode
@@ -1530,22 +1532,114 @@ namespace GTA5toMTA.Core.Vehicles
             if (!mat.HasAlpha && mat.DiffuseTextureName != null && ctx.CutoutTextures != null && ctx.CutoutTextures.Contains(mat.DiffuseTextureName.Trim()))
                 mat.HasAlpha = true; // cut-out sticker on an opaque GTA V shader: keep its alpha, draw it after the body
 
-            mat.Effects = BuildEffects(rs, profile);
+            mat.Effects = BuildEffects(role, rs, profile, ctx.Config);
             return mat;
         }
 
         internal static SaMaterialEffects BuildEffects(RoleSettings rs, VehicleProfile profile)
+            => BuildEffects(VehicleMaterialRole.Default, rs, profile, null);
+
+        internal static SaMaterialEffects BuildEffects(VehicleMaterialRole role, RoleSettings rs, VehicleProfile profile, ConversionConfig config)
         {
+            float? refl = rs.Reflection;
+            float? spec = rs.Specular;
+            float? env = rs.EnvMap;
+
+            if (config != null)
+            {
+                bool isPaint = role == VehicleMaterialRole.Paint1 || role == VehicleMaterialRole.Paint2 ||
+                               role == VehicleMaterialRole.Paint3 || role == VehicleMaterialRole.Paint4;
+                bool isMatteRole = role == VehicleMaterialRole.Tire || role == VehicleMaterialRole.Interior ||
+                                   role == VehicleMaterialRole.Dash || role == VehicleMaterialRole.Plate;
+
+                (float paintRefl, float paintSpec, float paintEnv, float chromeRefl, float glassRefl) = config.VehicleGloss switch
+                {
+                    VehicleGlossPreset.Matte => (0.0f, 0.04f, 0.0f, 0.15f, 0.04f),
+                    VehicleGlossPreset.Satin => (0.045f, 0.12f, 0.45f, 0.32f, 0.06f),
+                    VehicleGlossPreset.Glossy => (0.18f, 0.45f, 1.0f, 0.60f, 0.14f),
+                    VehicleGlossPreset.Showroom => (0.30f, 0.75f, 1.0f, 0.75f, 0.20f),
+                    _ => (-1f, -1f, -1f, -1f, -1f)
+                };
+
+                if (paintRefl >= 0f)
+                {
+                    if (isPaint)
+                    {
+                        refl = paintRefl;
+                        spec = paintSpec;
+                        env = paintEnv > 0f ? paintEnv : (float?)null;
+                    }
+                    else if (role == VehicleMaterialRole.Decal)
+                    {
+                        refl = paintRefl * 0.40f;
+                        spec = Math.Min(paintSpec * 0.5f, 0.30f);
+                        env = paintEnv > 0f ? paintEnv * 0.45f : (float?)null;
+                    }
+                    else if (role == VehicleMaterialRole.Chrome)
+                    {
+                        refl = chromeRefl;
+                        spec = Math.Max(spec ?? 0.2f, paintSpec * 0.7f);
+                        env = chromeRefl > 0.01f ? 1.0f : (float?)null;
+                    }
+                    else if (role == VehicleMaterialRole.Glass)
+                    {
+                        refl = glassRefl;
+                    }
+                }
+
+                if (config.VehicleReflectionIntensity.HasValue)
+                {
+                    float v = Math.Clamp(config.VehicleReflectionIntensity.Value, 0f, 1f);
+                    if (isPaint) refl = v;
+                    else if (role == VehicleMaterialRole.Decal) refl = v * 0.40f;
+                    else if (role == VehicleMaterialRole.Chrome && !config.VehicleChromeReflection.HasValue) refl = Math.Clamp(v * 2.2f, 0f, 1f);
+                    else if (role == VehicleMaterialRole.Default && rs.Reflection.HasValue && rs.Reflection.Value > 0f) refl = Math.Min(v * 0.35f, 0.12f);
+                }
+                if (config.VehicleChromeReflection.HasValue && role == VehicleMaterialRole.Chrome)
+                    refl = Math.Clamp(config.VehicleChromeReflection.Value, 0f, 1f);
+                if (config.VehicleGlassReflection.HasValue && role == VehicleMaterialRole.Glass)
+                    refl = Math.Clamp(config.VehicleGlassReflection.Value, 0f, 0.5f);
+                if (config.VehicleSpecularIntensity.HasValue)
+                {
+                    float sp = Math.Clamp(config.VehicleSpecularIntensity.Value, 0f, 1.5f);
+                    if (isPaint || role == VehicleMaterialRole.Chrome || role == VehicleMaterialRole.Glass)
+                        spec = sp;
+                    else if (role == VehicleMaterialRole.Decal)
+                        spec = Math.Min(sp * 0.5f, 0.30f);
+                    else if (role == VehicleMaterialRole.Default)
+                        spec = Math.Min(sp * 0.25f, 0.15f);
+                    else if (isMatteRole)
+                        spec = Math.Min(sp * 0.15f, 0.12f);
+                }
+                if (config.VehicleEnvMapIntensity.HasValue)
+                {
+                    float ev = Math.Clamp(config.VehicleEnvMapIntensity.Value, 0f, 2f);
+                    if (isPaint || role == VehicleMaterialRole.Chrome || role == VehicleMaterialRole.Glass)
+                        env = ev > 0.005f ? ev : (float?)null;
+                    else if (role == VehicleMaterialRole.Decal)
+                        env = ev > 0.01f ? ev * 0.45f : (float?)null;
+                }
+                if (isMatteRole)
+                {
+                    refl = 0f;
+                    env = null;
+                }
+                if (role == VehicleMaterialRole.Lights && refl.HasValue)
+                    refl = Math.Min(refl.Value, profile.MaxLensReflection);
+            }
+
+            if (!refl.HasValue) refl = 0f;
+
             return new SaMaterialEffects
             {
                 Ambient = profile.SurfaceAmbient,
                 Specular = profile.SurfaceSpecular,
                 Diffuse = profile.SurfaceDiffuse,
-                ReflectionIntensity = rs.Reflection,
-                SpecularLevel = rs.Specular,
+                ReflectionIntensity = refl,
+                SpecularLevel = spec,
                 SpecularTexture = profile.SpecularTexture,
-                EnvMapCoefficient = rs.EnvMap,
-                EnvMapTexture = rs.EnvMap.HasValue ? profile.EnvMapTexture : null
+                EnvMapCoefficient = env,
+                EnvMapTexture = env.HasValue ? profile.EnvMapTexture : null
             };
         }
 
@@ -1600,7 +1694,7 @@ namespace GTA5toMTA.Core.Vehicles
         /// decimation, so both layers share exactly the same positions (no z-fighting from separate simplification).
         /// Returns the number of triangles added.
         /// </summary>
-        public static int AddLiveryLayers(MeshData mesh, VehicleProfile profile)
+        public static int AddLiveryLayers(MeshData mesh, VehicleProfile profile, ConversionConfig config = null)
         {
             if (mesh?.Materials == null || !mesh.Materials.Any(m => !string.IsNullOrEmpty(m.LiveryTextureName))) return 0;
             var layerOf = new Dictionary<int, int>();
@@ -1622,7 +1716,7 @@ namespace GTA5toMTA.Core.Vehicles
                         HasAlpha = true,
                         SourceShaderName = src.SourceShaderName,
                         Role = nameof(VehicleMaterialRole.Decal),
-                        Effects = BuildEffects(decalRole, profile)
+                        Effects = BuildEffects(VehicleMaterialRole.Decal, decalRole, profile, config)
                     });
                     layerOf[tri.MaterialIndex] = li;
                 }
@@ -1785,7 +1879,7 @@ namespace GTA5toMTA.Core.Vehicles
             return len > 1e-6f ? v / len : Vector3.UnitZ;
         }
 
-        private static string CleanFrameName(string raw, string fallback)
+        internal static string CleanFrameName(string raw, string fallback)
         {
             if (string.IsNullOrWhiteSpace(raw)) return fallback;
             var s = System.IO.Path.GetFileNameWithoutExtension(raw.Trim());

@@ -67,8 +67,26 @@ namespace GTA5toMTA.Core.Mesh
         public SaMaterialEffects Effects { get; set; }
         /// <summary>GTA V colour parameter dropped because the material has a texture (diagnostics only).</summary>
         public RgbaColor? SourceTint { get; set; }
+        /// <summary>What a GTA V decal shader draws (None for every other shader).</summary>
+        public DecalKind Decal { get; set; }
+        /// <summary>decal_dirt DirtDecalMask: weights of the texture's R, G, B, A that make the decal's opacity
+        /// (zero = not set: alpha when the texture has it, else the grey level).</summary>
+        public Vector4 DecalMask { get; set; }
 
         public MeshMaterial CloneShallow() => (MeshMaterial)MemberwiseClone();
+    }
+
+    /// <summary>GTA V decal shader families.</summary>
+    public enum DecalKind
+    {
+        None,
+        /// <summary>decal, normal_decal, …: the texture's colour and alpha are drawn.</summary>
+        Colour,
+        /// <summary>decal_dirt: the texture is an opacity mask (tyre marks, stains); the colour is dark dirt.</summary>
+        Dirt,
+        /// <summary>decal_normal_only / decal_shadow_only / decal_amb_only / decal_spec_only: change lighting only, draw no colour.
+        /// SA cannot do that, so their triangles are left out.</summary>
+        Invisible
     }
 
     /// <summary>SA RenderWare material extensions written by DffWriter.</summary>
@@ -139,5 +157,9 @@ namespace GTA5toMTA.Core.Mesh
         public bool WasDecimated { get; set; }
         public int OriginalTriangleCount { get; set; }
         public Vector3 AppliedPivotOffset { get; set; }
+        /// <summary>Triangles of lighting-only GTA V decals left out at extraction (see <see cref="DecalKind.Invisible"/>).</summary>
+        public int SkippedDecalTriangles { get; set; }
+        /// <summary>Decal vertices moved along their normal by ConversionConfig.DecalLift.</summary>
+        public int LiftedDecalVertices { get; set; }
     }
 }

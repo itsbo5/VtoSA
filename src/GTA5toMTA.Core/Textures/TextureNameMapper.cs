@@ -72,5 +72,8 @@ namespace GTA5toMTA.Core.Textures
 
         private static string Truncate(string s, int maxLen) =>
             s.Length <= maxLen ? s : s.Substring(0, maxLen);
+
+        public static string NormalizeName(string raw) =>
+            Truncate(SanitizeBaseName(raw), MaxTextureNameLength);
     }
 }

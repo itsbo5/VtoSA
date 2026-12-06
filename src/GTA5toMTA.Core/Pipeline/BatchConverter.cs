@@ -83,7 +83,6 @@ namespace GTA5toMTA.Core.Pipeline
             string reportDir = Path.Combine(fullOut, "reports");
             string cachePath = Path.Combine(reportDir, ".gta5tomta-cache.json");
 
-            SharedTexturePool sharedTextures = null;
             var extraYtds = (config.SharedYtdPaths ?? Array.Empty<string>())
                 .Where(p => !string.IsNullOrWhiteSpace(p))
                 .Select(p => Path.GetFullPath(p))
@@ -91,13 +90,7 @@ namespace GTA5toMTA.Core.Pipeline
             foreach (var missing in extraYtds.Where(p => !File.Exists(p)))
                 throw new FileNotFoundException($"Shared YTD not found: {missing}", missing);
 
-            if (config.ResolveSharedTextures && (discovery.LooseYtdPaths.Count > 0 || discovery.RpfYtdEntries.Count > 0 || extraYtds.Count > 0))
-            {
-                // Explicit shared YTDs (e.g. vehshare.ytd) are searched first, then every YTD found in the batch.
-                sharedTextures = new SharedTexturePool(
-                    extraYtds.Concat(discovery.LooseYtdPaths).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
-                    discovery.RpfYtdEntries);
-            }
+            SharedTexturePool sharedTextures = SharedTexturePool.CreateForBatch(discovery, config);
 
             var cache = config.EnableCache ? new ConversionCache(cachePath) : null;
             string configFp = config.ComputeFingerprint();

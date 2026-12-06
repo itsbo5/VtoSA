@@ -158,7 +158,15 @@ namespace GTA5toMTA.Core.Vehicles
             }
 
             MeshData dec = null; DecimationStats stats = null; float usedScale = 1f;
-            for (float scale = 1f; ; scale = Math.Min(settings.MaxErrorScale, scale * 1.6f))
+            double normalDev = target > 0 && target <= 80000
+                ? Math.Max(settings.MaxNormalDeviationDeg, 30.0)
+                : settings.MaxNormalDeviationDeg;
+            float maxErrScale = target > 0 && target <= 80000
+                ? Math.Max(settings.MaxErrorScale, 6f)
+                : settings.MaxErrorScale;
+            float startScale = (target > 0 && before > target * 3.5) ? 1.4f : 1f;
+
+            for (float scale = startScale; ; scale = Math.Min(maxErrScale, scale * 1.6f))
             {
                 float s = scale;
                 var options = new DecimationOptions
@@ -171,20 +179,22 @@ namespace GTA5toMTA.Core.Vehicles
                     MaterialMinKeep = matRole.Any(r => (r?.DecimationMinKeep ?? 0f) > 0f) ? mi => matRole[mi]?.DecimationMinKeep ?? 0f : (Func<int, double>)null,
                     HalfEdgeCollapse = true,
                     PreserveFeatures = true,
+                    CreaseAngleDeg = 28.0,
+                    OptimizeSmoothInteriorPositions = true,
                     TriangleImportance = ti => settings.Get(cats[ti]).Importance,
                     TriangleMaxError = ti => LimitMm(ti, s) / 1000.0,
-                    MaxNormalDeviationDeg = settings.MaxNormalDeviationDeg,
+                    MaxNormalDeviationDeg = normalDev,
                     SpikeAspect = settings.RefuseNewSpikes ? VehicleFidelity.SpikeAspect : 0f,
                     SpikeMinEdge = VehicleFidelity.SpikeMinEdge,
                     MaxUvStretch = settings.MaxUvStretch,
                     FlipNeedles = true,
-                    MinNormalDot = Math.Cos(settings.MaxNormalDeviationDeg * Math.PI / 180.0)
+                    MinNormalDot = Math.Cos(normalDev * Math.PI / 180.0)
                 };
                 dec = QemDecimator.Decimate(merged, options, out stats);
                 usedScale = scale;
                 logs.Add($"Simplify at error scale {scale:0.##}: {stats.WeightedAfter:0} DFF triangles (target {target}); refused collapses: error {stats.RefusedError}, spike {stats.RefusedSpike}, " +
                          $"normal {stats.RefusedNormal}, UV {stats.RefusedUv}, feature line {stats.RefusedFeature}; {stats.Flips} needle flips; largest error {stats.MaxError * 1000:0.##} mm");
-                if (stats.ReachedTarget || scale >= settings.MaxErrorScale) break;
+                if (stats.ReachedTarget || scale >= maxErrScale) break;
             }
 
             // reference for the simplified fidelity gate: the meshes before simplification, in vehicle space, with the

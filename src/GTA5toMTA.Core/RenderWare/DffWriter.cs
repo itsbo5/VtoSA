@@ -186,6 +186,7 @@ namespace GTA5toMTA.Core.RenderWare
 
         public static void WriteSceneFile(string outputPath, DffScene scene)
         {
+            Vehicles.VehicleEditorOverrides.Current?.ApplyToScene(scene);
             var dir = Path.GetDirectoryName(outputPath);
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
             File.WriteAllBytes(outputPath, BuildScene(scene));
@@ -472,9 +473,13 @@ namespace GTA5toMTA.Core.RenderWare
 
         private static byte[] BuildBinMeshPlg(MeshData part, bool optimizeStrips)
         {
+            // SA draws the splits in this order. Blended materials (decals, glass) go after the opaque ones, so a decal is
+            // never drawn before the floor under it (its depth writes would hide the floor through its clear pixels).
+            bool Blended(int mi) => mi >= 0 && mi < part.Materials.Count && part.Materials[mi].HasAlpha;
             var groups = part.Triangles
                 .GroupBy(t => t.MaterialIndex)
-                .OrderBy(g => g.Key)
+                .OrderBy(g => Blended(g.Key) ? 1 : 0)
+                .ThenBy(g => g.Key)
                 .ToList();
 
             uint totalListIndices = (uint)(part.Triangles.Count * 3);

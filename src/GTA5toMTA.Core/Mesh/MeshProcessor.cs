@@ -170,7 +170,7 @@ namespace GTA5toMTA.Core.Mesh
                 var fx = m.Effects;
                 string fxKey = fx == null ? "" :
                     $"{fx.Ambient}|{fx.Specular}|{fx.Diffuse}|{fx.ReflectionIntensity}|{fx.SpecularLevel}|{fx.SpecularTexture}|{fx.EnvMapCoefficient}|{fx.EnvMapTexture}";
-                string key = $"{m.DiffuseTextureName ?? ""}|{m.DiffuseColor.R},{m.DiffuseColor.G},{m.DiffuseColor.B},{m.DiffuseColor.A}|{m.HasAlpha}|{m.IsTwoSided}|{m.Role}|{fxKey}";
+                string key = $"{m.DiffuseTextureName ?? ""}|{m.DiffuseColor.R},{m.DiffuseColor.G},{m.DiffuseColor.B},{m.DiffuseColor.A}|{m.HasAlpha}|{m.IsTwoSided}|{m.Role}|{m.Decal}|{m.DecalMask}|{fxKey}";
                 if (!keyToNewIdx.TryGetValue(key, out int newIdx))
                 {
                     newIdx = uniqueMats.Count;

@@ -25,6 +25,10 @@ namespace GTA5toMTA.Core.Pipeline
         public int[] Color { get; set; } // [r, g, b, a]
         public bool HasAlpha { get; set; }
         public bool IsTwoSided { get; set; }
+        public string Role { get; set; }
+        public float ReflectionIntensity { get; set; }
+        public float SpecularLevel { get; set; }
+        public float EnvMapCoefficient { get; set; }
     }
 
     public sealed class EditorDummyDto
@@ -110,8 +114,13 @@ namespace GTA5toMTA.Core.Pipeline
     {
         public int ArchetypeIndex { get; set; }
         public int MaterialIndex { get; set; }
+        public string MaterialName { get; set; }
         public int[] Color { get; set; }
         public bool ClearTexture { get; set; }
+        public string ReplacementTextureName { get; set; }
+        public float? ReflectionIntensity { get; set; }
+        public float? SpecularLevel { get; set; }
+        public float? EnvMapCoefficient { get; set; }
     }
 
     public sealed class EditorExportRequest
@@ -120,6 +129,9 @@ namespace GTA5toMTA.Core.Pipeline
         public float[] AnchorOverride { get; set; }
         public List<EditorPlacementOverride> Placements { get; set; } = new List<EditorPlacementOverride>();
         public List<EditorMaterialOverride> MaterialOverrides { get; set; } = new List<EditorMaterialOverride>();
+        public List<EditorDummyDto> DummyOverrides { get; set; } = new List<EditorDummyDto>();
+        public bool AcSkipBlurMeshes { get; set; } = true;
+        public bool AcRightHandDrive { get; set; }
     }
 
     public sealed class EditorSession
@@ -158,11 +170,25 @@ namespace GTA5toMTA.Core.Pipeline
                 return pngBytes != null;
             }
 
-            // Synthesize fallback swatch for missing GTA V shared/vehshare textures
+            // Synthesize fallback swatch / procedural pattern for missing GTA V shared/vehshare textures
             if (FallbackTextureNames.Contains(key))
             {
                 pngBytes = PngCache.GetOrAdd(key, k =>
                 {
+                    string low = k.ToLowerInvariant();
+                    if (GeneratedVehicleTextures.IsRuntimeRenderTarget(k))
+                        return TextureProcessor.RgbaToPngBytes(GeneratedVehicleTextures.GaugeRgba(256), 256, 256);
+                    if (low.Contains("carbon") || low.Contains("kevlar"))
+                        return TextureProcessor.RgbaToPngBytes(GeneratedVehicleTextures.CarbonWeaveRgba(64), 64, 64);
+                    if (low.Contains("tyre") || low.Contains("tire") || low.Contains("rubber"))
+                        return TextureProcessor.RgbaToPngBytes(GeneratedVehicleTextures.TireTreadRgba(128), 128, 128);
+                    if (low.Contains("grill") || low.Contains("mesh") || low.Contains("vent"))
+                        return TextureProcessor.RgbaToPngBytes(GeneratedVehicleTextures.GrilleMeshRgba(64), 64, 64);
+                    if (low.Contains("alloy") || low.Contains("silver") || low.Contains("rim") || low.Contains("chrome"))
+                        return TextureProcessor.RgbaToPngBytes(GeneratedVehicleTextures.BrushedMetalRgba(64, low.Contains("chrome") ? (byte)215 : (byte)190), 64, 64);
+                    if (low.Contains("plate"))
+                        return TextureProcessor.RgbaToPngBytes(GeneratedVehicleTextures.PlateRgba(128, 64), 128, 64);
+
                     TextureProcessor.GetVehicleFallbackRgba(k, out byte r, out byte g, out byte b, out byte a);
                     return TextureProcessor.SolidColorToPngBytes(r, g, b, a);
                 });
@@ -172,6 +198,94 @@ namespace GTA5toMTA.Core.Pipeline
         }
 
         internal HashSet<string> FallbackTextureNames { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        public bool IsAssettoCorsa { get; set; }
+        public string Kn5Path { get; set; }
+        public string AcVehicleName { get; set; }
+        public bool AcSkipBlurMeshes { get; set; } = true;
+        public bool AcRightHandDrive { get; set; }
+        public Dictionary<string, byte[]> AcExternalTextures { get; set; } = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+        public List<AssettoCorsa.AcVehicleConverter.TextureSourceItem> AcRawTextureSources { get; set; } = new List<AssettoCorsa.AcVehicleConverter.TextureSourceItem>();
+        public System.Collections.Concurrent.ConcurrentDictionary<string, byte[]> CustomTexturePngs { get; } = new System.Collections.Concurrent.ConcurrentDictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+
+        public bool TryGetTexturePngOrCustom(string texName, int maxDim, out byte[] pngBytes)
+        {
+            pngBytes = null;
+            if (string.IsNullOrWhiteSpace(texName)) return false;
+            string clean = texName.Trim();
+            string norm = TextureNameMapper.NormalizeName(clean);
+
+            if (CustomTexturePngs.TryGetValue(clean, out pngBytes) ||
+                CustomTexturePngs.TryGetValue(norm, out pngBytes))
+                return true;
+
+            if (AcRawTextureSources != null && AcRawTextureSources.Count > 0)
+            {
+                AssettoCorsa.AcVehicleConverter.TextureSourceItem found = null;
+                foreach (var src in AcRawTextureSources)
+                {
+                    if (string.Equals(src.Name, clean, StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(TextureNameMapper.NormalizeName(src.Name), norm, StringComparison.OrdinalIgnoreCase))
+                    {
+                        found = src;
+                        break;
+                    }
+                }
+                if (found != null && found.RawBytes != null)
+                {
+                    try
+                    {
+                        var img = TextureProcessor.DecodeRawFileToRgba(found.RawBytes, found.Name);
+                        if (maxDim > 0 && (img.Width > maxDim || img.Height > maxDim))
+                        {
+                            double scale = (double)maxDim / Math.Max(img.Width, img.Height);
+                            int nw = Math.Max(1, (int)Math.Round(img.Width * scale));
+                            int nh = Math.Max(1, (int)Math.Round(img.Height * scale));
+                            img = img.Resize(nw, nh, ResizeFilter.Triangle);
+                        }
+                        pngBytes = TextureProcessor.RgbaToPngBytes(img.Data, img.Width, img.Height, img.Width * 4);
+                        CustomTexturePngs[clean] = pngBytes;
+                        CustomTexturePngs[norm] = pngBytes;
+                        return true;
+                    }
+                    catch { }
+                }
+            }
+
+            if (TryGetTexturePng(clean, maxDim, out pngBytes))
+                return true;
+
+            // Procedural fallback preview for AC / unresolved materials
+            if (IsAssettoCorsa)
+            {
+                try
+                {
+                    int size = 64;
+                    byte[] rgba = null;
+                    if (clean.Contains("carbon", StringComparison.OrdinalIgnoreCase))
+                        rgba = GeneratedVehicleTextures.CarbonWeaveRgba(size);
+                    else if (clean.Contains("grill", StringComparison.OrdinalIgnoreCase) || clean.Contains("mesh", StringComparison.OrdinalIgnoreCase))
+                        rgba = GeneratedVehicleTextures.GrilleMeshRgba(size);
+                    else if (clean.Contains("metal", StringComparison.OrdinalIgnoreCase) || clean.Contains("chrome", StringComparison.OrdinalIgnoreCase) || clean.Contains("alu", StringComparison.OrdinalIgnoreCase) || clean.Contains("rim", StringComparison.OrdinalIgnoreCase))
+                        rgba = GeneratedVehicleTextures.BrushedMetalRgba(size);
+                    else if (clean.Contains("tire", StringComparison.OrdinalIgnoreCase) || clean.Contains("tyre", StringComparison.OrdinalIgnoreCase) || clean.Contains("wheel", StringComparison.OrdinalIgnoreCase))
+                    {
+                        size = 128;
+                        rgba = GeneratedVehicleTextures.TireTreadRgba(size);
+                    }
+
+                    if (rgba != null)
+                    {
+                        pngBytes = TextureProcessor.RgbaToPngBytes(rgba, size, size, size * 4);
+                        CustomTexturePngs[clean] = pngBytes;
+                        return true;
+                    }
+                }
+                catch { }
+            }
+
+            return false;
+        }
     }
 
     public static class EditorSceneService
@@ -184,13 +298,7 @@ namespace GTA5toMTA.Core.Pipeline
             config.Validate();
 
             var discovery = AssetDiscovery.DiscoverAll(inputDir, config);
-            SharedTexturePool sharedTextures = null;
-            if (config.ResolveSharedTextures && (discovery.LooseYtdPaths.Count > 0 || discovery.RpfYtdEntries.Count > 0))
-            {
-                sharedTextures = new SharedTexturePool(
-                    discovery.LooseYtdPaths.Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
-                    discovery.RpfYtdEntries);
-            }
+            SharedTexturePool sharedTextures = SharedTexturePool.CreateForBatch(discovery, config);
 
             var session = new EditorSession
             {
@@ -430,7 +538,7 @@ namespace GTA5toMTA.Core.Pipeline
                     }
 
                     if (drawable == null) continue;
-                    var rawMesh = MeshExtractor.ExtractStaticMesh(drawable, job.BaseName, config.TargetLod);
+                    var rawMesh = MeshExtractor.ExtractStaticMesh(drawable, job.BaseName, config.TargetLod, config.DecalLift);
                     if (rawMesh.Vertices.Count == 0) continue;
 
                     var texList = SingleAssetConverter.CollectTextures(drawable.ShaderGroup?.TextureDictionary, ytd?.TextureDict);
@@ -508,7 +616,11 @@ namespace GTA5toMTA.Core.Pipeline
                     DiffuseTextureName = mat.DiffuseTextureName,
                     Color = new[] { (int)mat.DiffuseColor.R, (int)mat.DiffuseColor.G, (int)mat.DiffuseColor.B, (int)mat.DiffuseColor.A },
                     HasAlpha = mat.HasAlpha,
-                    IsTwoSided = mat.IsTwoSided
+                    IsTwoSided = mat.IsTwoSided,
+                    Role = mat.Role,
+                    ReflectionIntensity = mat.Effects?.ReflectionIntensity ?? 0f,
+                    SpecularLevel = mat.Effects?.SpecularLevel ?? 0f,
+                    EnvMapCoefficient = mat.Effects?.EnvMapCoefficient ?? 0f
                 });
             }
 
@@ -901,17 +1013,53 @@ namespace GTA5toMTA.Core.Pipeline
                     allReports.AddRange(ymapRes.Reports);
                 }
             }
+            else if (session.IsAssettoCorsa)
+            {
+                var vehOverrides = BuildVehicleOverrides(session, req, cfg);
+                using (vehOverrides.PushScope())
+                {
+                    var kn5 = AssettoCorsa.Kn5Reader.ReadFile(session.Kn5Path);
+                    string vehName = SingleAssetConverter.SanitizeFileName(session.AcVehicleName ?? Path.GetFileNameWithoutExtension(session.Kn5Path));
+                    if (!string.IsNullOrEmpty(cfg.OutputPrefix) || !string.IsNullOrEmpty(cfg.OutputSuffix))
+                        vehName = $"{cfg.OutputPrefix}{vehName}{cfg.OutputSuffix}";
+                    var conv = AssettoCorsa.AcVehicleConverter.ConvertKn5ToVehicle(
+                        kn5, vehName, cfg, session.AcExternalTextures,
+                        req?.AcSkipBlurMeshes ?? session.AcSkipBlurMeshes,
+                        req?.AcRightHandDrive ?? session.AcRightHandDrive);
+                    var acReport = AssettoCorsa.AcVehicleConverter.WriteConvertedVehicle(conv, outputRoot, vehName, cfg, dryRun: false);
+                    string bankPath = AssettoCorsa.FmodBankExtractor.FindBankFile(session.InputDir);
+                    if (!string.IsNullOrEmpty(bankPath))
+                    {
+                        if (cfg.IncludeVehicleSounds)
+                        {
+                            acReport.SoundFiles = AssettoCorsa.FmodBankExtractor.ExtractRoleSoundsToDirectory(
+                                bankPath, outputRoot, vehName, acReport.Logs, acReport.Warnings);
+                        }
+                        else
+                        {
+                            acReport.Logs.Add($"FMOD .bank detected ({Path.GetFileName(bankPath)}), skipped because IncludeVehicleSounds is disabled.");
+                        }
+                    }
+                    if (vehOverrides.Warnings.Count > 0)
+                        acReport.Warnings.AddRange(vehOverrides.Warnings);
+                    allReports.Add(acReport);
+                }
+            }
             else
             {
                 // Standalone edited vehicles / props
-                for (int i = 0; i < session.StandaloneJobs.Count; i++)
+                var vehOverrides = BuildVehicleOverrides(session, req, cfg);
+                using (vehOverrides.PushScope())
                 {
-                    if (placementMap.TryGetValue(i, out var ov) && !ov.Enabled)
-                        continue;
+                    for (int i = 0; i < session.StandaloneJobs.Count; i++)
+                    {
+                        if (placementMap.TryGetValue(i, out var ov) && !ov.Enabled)
+                            continue;
 
-                    var job = session.StandaloneJobs[i];
-                    var reports = SingleAssetConverter.ExecuteJob(job, outputRoot, cfg, dryRun: false, session.SharedTextures);
-                    allReports.AddRange(reports);
+                        var job = session.StandaloneJobs[i];
+                        var reports = SingleAssetConverter.ExecuteJob(job, outputRoot, cfg, dryRun: false, session.SharedTextures);
+                        allReports.AddRange(reports);
+                    }
                 }
             }
 
@@ -1081,6 +1229,263 @@ namespace GTA5toMTA.Core.Pipeline
                 cx * sy * cz + sx * cy * sz,
                 cx * cy * sz - sx * sy * cz,
                 cx * cy * cz + sx * sy * sz));
+        }
+
+        public static EditorSession InspectAssettoCorsaWorkspace(
+            string sessionId,
+            string inputDir,
+            string workDir,
+            ConversionConfig config,
+            bool skipBlurMeshes = true,
+            bool rightHandDrive = false)
+        {
+            if (config == null) config = new ConversionConfig();
+            config.Validate();
+
+            string kn5Path = AssettoCorsa.Kn5Reader.PickPrimaryKn5File(inputDir);
+            if (string.IsNullOrEmpty(kn5Path))
+                throw new InvalidOperationException("No .kn5 Assetto Corsa vehicle file was found in the uploaded files.");
+
+            var extTextures = LoadAcExternalTextures(inputDir);
+            string baseName = SingleAssetConverter.SanitizeFileName(Path.GetFileNameWithoutExtension(kn5Path));
+            var kn5 = AssettoCorsa.Kn5Reader.ReadFile(kn5Path);
+
+            var session = new EditorSession
+            {
+                SessionId = sessionId,
+                InputDir = inputDir,
+                WorkDir = workDir,
+                InitialConfig = config,
+                IsAssettoCorsa = true,
+                Kn5Path = kn5Path,
+                AcVehicleName = baseName,
+                AcSkipBlurMeshes = skipBlurMeshes,
+                AcRightHandDrive = rightHandDrive,
+                AcExternalTextures = extTextures,
+                Metadata = new EditorSceneMetadataDto { SessionId = sessionId }
+            };
+
+            BuildAcEditorScene(session, kn5);
+            ComputeSceneBounds(session);
+            BuildGeometryPack(session);
+            return session;
+        }
+
+        private static void BuildAcEditorScene(EditorSession session, AssettoCorsa.Kn5Document kn5)
+        {
+            var cfg = session.InitialConfig ?? new ConversionConfig();
+            var conv = AssettoCorsa.AcVehicleConverter.ConvertKn5ToVehicle(
+                kn5, session.AcVehicleName ?? "ac_vehicle", cfg,
+                session.AcExternalTextures, session.AcSkipBlurMeshes, session.AcRightHandDrive);
+
+            session.AcRawTextureSources = conv.RawTextureSources ?? new List<AssettoCorsa.AcVehicleConverter.TextureSourceItem>();
+            foreach (var w in conv.Report.Warnings)
+                session.Metadata.Warnings.Add(w);
+
+            var combinedMesh = FlattenVehicleSceneToMesh(conv.VehicleResult.Scene, session.AcVehicleName ?? "ac_vehicle");
+            var dummies = ComputeWorldDummies(conv.VehicleResult.Scene);
+            int archIdx = RegisterEditorArchetype(
+                session, session.AcVehicleName ?? "ac_vehicle", session.AcVehicleName ?? "ac_vehicle",
+                combinedMesh, new List<Texture>(), conv.VehicleResult.Collision,
+                isVehicle: true, dummies, conv.VehicleResult.Scene.Lights2dfx);
+
+            session.LoadedArchetypes.Add(new YmapMapMerger.CachedArchetype
+            {
+                RawMesh = combinedMesh,
+                Textures = new List<Texture>(),
+                BaseCol = conv.VehicleResult.Collision
+            });
+
+            session.Metadata.Placements.Add(new EditorPlacementDto
+            {
+                Id = 0,
+                ArchetypeIndex = archIdx,
+                Name = session.AcVehicleName ?? "ac_vehicle",
+                SourceYmap = "Assetto Corsa (.kn5)",
+                Position = new[] { 0f, 0f, 0f },
+                RotationDeg = new[] { 0f, 0f, 0f },
+                Scale = new[] { 1f, 1f, 1f },
+                Enabled = true
+            });
+        }
+
+        public static string ReplaceMaterialTexture(
+            EditorSession session,
+            int archIdx,
+            int matIdx,
+            string rawFileName,
+            byte[] fileBytes)
+        {
+            if (session == null) throw new ArgumentNullException(nameof(session));
+            if (archIdx < 0 || archIdx >= session.Metadata.Archetypes.Count)
+                throw new ArgumentOutOfRangeException(nameof(archIdx));
+            var archDto = session.Metadata.Archetypes[archIdx];
+            if (matIdx < 0 || matIdx >= archDto.Materials.Count)
+                throw new ArgumentOutOfRangeException(nameof(matIdx));
+            if (fileBytes == null || fileBytes.Length == 0)
+                throw new InvalidOperationException("Uploaded texture file is empty.");
+
+            var img = TextureProcessor.DecodeRawFileToRgba(fileBytes, rawFileName ?? "custom.png");
+            byte[] pngBytes = TextureProcessor.RgbaToPngBytes(img.Data, img.Width, img.Height, img.Width * 4);
+
+            string stem = Path.GetFileNameWithoutExtension(rawFileName ?? string.Empty);
+            if (string.IsNullOrWhiteSpace(stem)) stem = $"custom_mat_{matIdx}";
+            string normName = TextureNameMapper.NormalizeName(stem);
+
+            session.CustomTexturePngs[normName] = pngBytes;
+            if (session.IsAssettoCorsa && session.AcExternalTextures != null)
+            {
+                session.AcExternalTextures[normName] = pngBytes;
+                session.AcExternalTextures[normName + ".png"] = pngBytes;
+            }
+
+            archDto.Materials[matIdx].DiffuseTextureName = normName;
+            if (archIdx < session.LoadedArchetypes.Count &&
+                session.LoadedArchetypes[archIdx].RawMesh?.Materials != null &&
+                matIdx < session.LoadedArchetypes[archIdx].RawMesh.Materials.Count)
+            {
+                session.LoadedArchetypes[archIdx].RawMesh.Materials[matIdx].DiffuseTextureName = normName;
+            }
+
+            return normName;
+        }
+
+        public static EditorSceneMetadataDto ReoptimizeSession(
+            EditorSession session,
+            ConversionConfig newConfig,
+            bool? skipBlurMeshes = null,
+            bool? rightHandDrive = null)
+        {
+            if (session == null) throw new ArgumentNullException(nameof(session));
+            if (newConfig == null) newConfig = session.InitialConfig ?? new ConversionConfig();
+            newConfig.Validate();
+
+            session.InitialConfig = newConfig;
+            if (skipBlurMeshes.HasValue) session.AcSkipBlurMeshes = skipBlurMeshes.Value;
+            if (rightHandDrive.HasValue) session.AcRightHandDrive = rightHandDrive.Value;
+
+            // Preserve custom textures uploaded by user in editor while rebuilding preview geometry/gloss
+            session.LoadedArchetypes.Clear();
+            session.StandaloneJobs.Clear();
+            session.OriginalPlacements.Clear();
+            session.Metadata.Archetypes.Clear();
+            session.Metadata.Placements.Clear();
+            session.Metadata.Warnings.Clear();
+            session.FallbackTextureNames.Clear();
+
+            if (session.IsAssettoCorsa)
+            {
+                var kn5 = AssettoCorsa.Kn5Reader.ReadFile(session.Kn5Path);
+                BuildAcEditorScene(session, kn5);
+            }
+            else if (newConfig.MergeYmapEntities && session.Discovery?.YmapSources?.Count > 0)
+            {
+                session.HasYmapScene = false;
+                BuildYmapEditorScene(session);
+                if (!session.HasYmapScene)
+                    BuildStandaloneEditorScene(session);
+            }
+            else
+            {
+                session.HasYmapScene = false;
+                BuildStandaloneEditorScene(session);
+            }
+
+            ComputeSceneBounds(session);
+            BuildGeometryPack(session);
+            return session.Metadata;
+        }
+
+        public static Dictionary<string, byte[]> LoadAcExternalTextures(string inputDir)
+        {
+            var map = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+            if (string.IsNullOrEmpty(inputDir) || !Directory.Exists(inputDir))
+                return map;
+
+            var allowed = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".dds", ".png", ".jpg", ".jpeg", ".bmp", ".tga" };
+            var files = Directory.EnumerateFiles(inputDir, "*.*", SearchOption.AllDirectories)
+                .Where(f => allowed.Contains(Path.GetExtension(f)))
+                .OrderBy(f => f.Contains("skins", StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+                .ThenBy(f => f.Length)
+                .ToList();
+
+            foreach (var f in files)
+            {
+                try
+                {
+                    byte[] bytes = File.ReadAllBytes(f);
+                    string fileName = Path.GetFileName(f);
+                    string stem = Path.GetFileNameWithoutExtension(f);
+                    map.TryAdd(fileName, bytes);
+                    map.TryAdd(stem, bytes);
+                }
+                catch { }
+            }
+            return map;
+        }
+
+        private static Vehicles.VehicleEditorOverrides BuildVehicleOverrides(
+            EditorSession session,
+            EditorExportRequest req,
+            ConversionConfig cfg)
+        {
+            var ovs = new Vehicles.VehicleEditorOverrides { Config = cfg };
+            if (req?.MaterialOverrides != null)
+            {
+                foreach (var m in req.MaterialOverrides)
+                {
+                    string matName = m.MaterialName;
+                    string origTex = null;
+                    if (m.ArchetypeIndex >= 0 && m.ArchetypeIndex < session.Metadata.Archetypes.Count)
+                    {
+                        var mats = session.Metadata.Archetypes[m.ArchetypeIndex].Materials;
+                        if (m.MaterialIndex >= 0 && m.MaterialIndex < mats.Count)
+                        {
+                            if (string.IsNullOrWhiteSpace(matName)) matName = mats[m.MaterialIndex].Name;
+                            origTex = mats[m.MaterialIndex].DiffuseTextureName;
+                        }
+                    }
+
+                    RgbaColor? col = null;
+                    if (m.Color != null && m.Color.Length >= 4)
+                    {
+                        col = new RgbaColor(
+                            (byte)Math.Clamp(m.Color[0], 0, 255),
+                            (byte)Math.Clamp(m.Color[1], 0, 255),
+                            (byte)Math.Clamp(m.Color[2], 0, 255),
+                            (byte)Math.Clamp(m.Color[3], 0, 255));
+                    }
+
+                    ovs.MaterialEdits.Add(new Vehicles.VehicleMaterialEdit
+                    {
+                        MaterialIndex = m.MaterialIndex,
+                        MaterialName = matName,
+                        OriginalDiffuseTextureName = origTex,
+                        Color = col,
+                        ClearTexture = m.ClearTexture,
+                        ReplacementTextureName = m.ReplacementTextureName,
+                        ReflectionIntensity = m.ReflectionIntensity,
+                        SpecularLevel = m.SpecularLevel,
+                        EnvMapCoefficient = m.EnvMapCoefficient
+                    });
+                }
+            }
+
+            if (req?.DummyOverrides != null)
+            {
+                foreach (var d in req.DummyOverrides)
+                {
+                    if (!string.IsNullOrWhiteSpace(d?.Name) && d.Position != null && d.Position.Length >= 3)
+                        ovs.DummyWorldPositions[d.Name.Trim()] = new Vector3(d.Position[0], d.Position[1], d.Position[2]);
+                }
+            }
+
+            foreach (var kv in session.CustomTexturePngs)
+            {
+                ovs.CustomTextures[kv.Key] = kv.Value;
+            }
+
+            return ovs;
         }
     }
 }

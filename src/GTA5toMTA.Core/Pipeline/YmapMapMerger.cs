@@ -48,6 +48,9 @@ namespace GTA5toMTA.Core.Pipeline
             public string SourceYmap { get; set; }
             public List<uint> DefaultEntitySetHashes { get; } = new List<uint>();
             public List<string> DefaultEntitySetNames { get; } = new List<string>();
+            /// <summary>The CMloInstanceDef this entity was expanded from (null outside interiors). Its interior
+            /// collision (a .ybn named like the MLO archetype, in interior space) is placed with its transform.</summary>
+            public ParsedYmapEntity MloParent { get; set; }
         }
 
         internal sealed class ParsedMloEntitySet
@@ -355,6 +358,12 @@ namespace GTA5toMTA.Core.Pipeline
             var grow = new Vector3(50f);
             var set = new ColPrimitiveSet();
             var used = new List<string>();
+
+            // MLO interiors: GTA V loads the interior collision from the .ybn named like the MLO archetype, in the
+            // interior's own space, and places it with each CMloInstanceDef. Without this the interior walls and
+            // floor had no collision (the YBN was "not where the map is").
+            var mloInstances = placed.Select(p => p.Entity?.MloParent).Where(m => m != null).Distinct().ToList();
+
             foreach (var path in ybnPaths)
             {
                 try
@@ -362,6 +371,29 @@ namespace GTA5toMTA.Core.Pipeline
                     var ybn = new YbnFile();
                     ybn.Load(File.ReadAllBytes(path));
                     if (ybn.Bounds == null) continue;
+
+                    string stem = Path.GetFileNameWithoutExtension(path);
+                    uint stemHash = JenkHash.GenHash(stem.ToLowerInvariant());
+                    var owners = mloInstances.Where(m => m.ArchetypeHash == stemHash ||
+                                                         string.Equals(m.ArchetypeName, stem, StringComparison.OrdinalIgnoreCase)).ToList();
+                    if (owners.Count > 0)
+                    {
+                        int tris = 0, boxes = 0, spheres = 0;
+                        foreach (var m in owners)
+                        {
+                            var xf = Matrix4x4.CreateScale(m.Scale) * Matrix4x4.CreateFromQuaternion(m.Orientation) * Matrix4x4.CreateTranslation(m.Position);
+                            var inst = ColConverter.CollectPrimitives(ybn.Bounds, xf);
+                            set.Triangles.AddRange(inst.Triangles);
+                            set.Spheres.AddRange(inst.Spheres);
+                            set.Boxes.AddRange(inst.Boxes);
+                            tris += inst.Triangles.Count; boxes += inst.Boxes.Count; spheres += inst.Spheres.Count;
+                        }
+                        used.Add(path);
+                        logs.Add($"Map collision: '{Path.GetFileName(path)}' is the interior collision of MLO '{stem}': placed with its {owners.Count} instance(s) " +
+                                 $"at {string.Join("; ", owners.Select(o => $"({o.Position.X:0.###}, {o.Position.Y:0.###}, {o.Position.Z:0.###})"))} ({tris} triangles, {boxes} boxes, {spheres} spheres).");
+                        continue;
+                    }
+
                     var part = ColConverter.CollectPrimitives(ybn.Bounds, Matrix4x4.Identity);
                     if (part.IsEmpty) continue;
                     var b = part.ComputeBounds();
@@ -1009,7 +1041,8 @@ namespace GTA5toMTA.Core.Pipeline
                 Orientation = worldOri,
                 Scale = worldScale,
                 LodLevel = child.LodLevel,
-                IsMlo = false
+                IsMlo = false,
+                MloParent = parent
             };
         }
 
@@ -1314,7 +1347,7 @@ namespace GTA5toMTA.Core.Pipeline
                 var ytd = SingleAssetConverter.LoadOptionalYtd(job);
                 var ybn = SingleAssetConverter.LoadOptionalYbn(job);
 
-                result.RawMesh = MeshExtractor.ExtractStaticMesh(drawable, job.BaseName, config.TargetLod);
+                result.RawMesh = MeshExtractor.ExtractStaticMesh(drawable, job.BaseName, config.TargetLod, config.DecalLift);
                 if (result.Lights.Count == 0)
                     AddLights(result.Lights, (drawable as Drawable)?.LightAttributes?.data_items, job.BaseName);
                 result.Textures = SingleAssetConverter.CollectTextures(drawable.ShaderGroup?.TextureDictionary, ytd?.TextureDict);
@@ -1798,9 +1831,14 @@ namespace GTA5toMTA.Core.Pipeline
                         HasAlpha = mat.HasAlpha,
                         IsTwoSided = mat.IsTwoSided,
                         SourceShaderName = mat.SourceShaderName,
-                        EmissiveMultiplier = mat.EmissiveMultiplier
+                        EmissiveMultiplier = mat.EmissiveMultiplier,
+                        SourceTint = mat.SourceTint,
+                        Decal = mat.Decal,
+                        DecalMask = mat.DecalMask
                     });
                 }
+                mergedMesh.SkippedDecalTriangles += src.SkippedDecalTriangles;
+                mergedMesh.LiftedDecalVertices += src.LiftedDecalVertices;
 
                 mergedMesh.HasNormals |= src.HasNormals;
                 mergedMesh.HasTexCoords |= src.HasTexCoords;
@@ -1927,18 +1965,7 @@ namespace GTA5toMTA.Core.Pipeline
                 }
             }
 
-            var convertedTextures = new List<ConvertedTexture>();
-            foreach (var tex in textureList)
-            {
-                try
-                {
-                    convertedTextures.Add(TextureProcessor.ConvertCodeWalkerTexture(tex, nameMapper, config, report.Warnings));
-                }
-                catch (Exception ex)
-                {
-                    report.Warnings.Add($"Failed converting texture '{tex.Name}': {ex.Message}");
-                }
-            }
+            var convertedTextures = DecalTextures.ConvertAll(textureList, processedMesh.Materials, nameMapper, config, report.Warnings, report.Logs, mergedMesh.SkippedDecalTriangles, mergedMesh.LiftedDecalVertices);
             var convertedNames = new HashSet<string>(convertedTextures.Select(t => (t.OriginalName ?? "").Trim()), StringComparer.OrdinalIgnoreCase);
             var standIns = MissingTextures.Resolve(outName, processedMesh.Materials, convertedNames, nameMapper, config, report.Warnings);
             convertedTextures.AddRange(standIns);

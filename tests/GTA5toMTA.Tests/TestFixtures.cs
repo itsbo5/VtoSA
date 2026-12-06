@@ -160,7 +160,8 @@ namespace GTA5toMTA.Tests
             return ytd.Save();
         }
 
-        public static byte[] CreateSampleCubeYdrRsc7(string textureRefName = "Prop_Long_Texture_Name_Exceeding_31_Characters_Test", string lightsXml = null)
+        public static byte[] CreateSampleCubeYdrRsc7(string textureRefName = "Prop_Long_Texture_Name_Exceeding_31_Characters_Test", string lightsXml = null,
+            string shaderName = "default", string extraParamsXml = null)
         {
             var cube = CreateTestCube(0.5f, invertWinding: false, texName: textureRefName);
             var sbVerts = new StringBuilder();
@@ -192,14 +193,15 @@ namespace GTA5toMTA.Tests
  <ShaderGroup>
   <Shaders>
    <Item>
-    <Name>default</Name>
-    <FileName>default.sps</FileName>
+    <Name>{shaderName}</Name>
+    <FileName>{shaderName}.sps</FileName>
     <RenderBucket value=""0"" />
     <Parameters>
      <Item name=""DiffuseSampler"" type=""Texture"">
       <Name>{textureRefName}</Name>
      </Item>
      <Item name=""matDiffuseColor"" type=""Vector"" x=""1"" y=""1"" z=""1"" w=""1"" />
+{extraParamsXml ?? string.Empty}
     </Parameters>
    </Item>
   </Shaders>

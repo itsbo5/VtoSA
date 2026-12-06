@@ -324,7 +324,8 @@ namespace GTA5toMTA.Tests
                 Assert.Equal(3, r.Assets.Count(a => a.YmapMergedChunk));
                 string lua = File.ReadAllText(Directory.GetFiles(outDir, "client.lua", SearchOption.AllDirectories).Single());
                 Assert.Contains("setElementCollisionsEnabled(lo, false)", lua);
-                Assert.Contains("if hd and not c.col then", lua);
+                Assert.Contains("if not c.col then", lua);
+                Assert.Contains("makeStatic(hd)", lua);
                 new MoonSharp.Interpreter.Script().LoadString(lua); // parses
                 return Directory.GetFiles(outDir, "*", SearchOption.AllDirectories)
                     .Where(f => !f.Contains(Path.DirectorySeparatorChar + "reports" + Path.DirectorySeparatorChar))

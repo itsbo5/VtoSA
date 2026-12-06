@@ -35,7 +35,7 @@ namespace GTA5toMTA.Web
             new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".ydr", ".ydd", ".yft", ".ytd", ".ybn", ".ymap", ".ytyp", ".rpf" };
 
         private static readonly HashSet<string> AllowedOutputExts =
-            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".dff", ".txd", ".col" };
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".dff", ".txd", ".col", ".ogg", ".wav" };
 
         private readonly ConcurrentDictionary<string, WebJobState> _jobs =
             new ConcurrentDictionary<string, WebJobState>(StringComparer.OrdinalIgnoreCase);
@@ -79,9 +79,13 @@ namespace GTA5toMTA.Web
                 });
 
                 endpoints.MapPost("/api/convert", HandleConvertAsync);
+                endpoints.MapPost("/api/ac/convert", HandleAcConvertAsync);
+                endpoints.MapPost("/api/ac/inspect", HandleAcInspectAsync);
                 endpoints.MapPost("/api/editor/inspect", HandleEditorInspectAsync);
                 endpoints.MapGet("/api/editor/{sessionId}/geometry", HandleEditorGeometryAsync);
                 endpoints.MapGet("/api/editor/{sessionId}/texture/{*texName}", HandleEditorTextureAsync);
+                endpoints.MapPost("/api/editor/{sessionId}/texture-upload/{archIdx:int}/{matIdx:int}", HandleEditorTextureUploadAsync);
+                endpoints.MapPost("/api/editor/{sessionId}/reoptimize", HandleEditorReoptimizeAsync);
                 endpoints.MapPost("/api/editor/{sessionId}/export", HandleEditorExportAsync);
                 endpoints.MapGet("/api/download/{jobId}", HandleDownloadZipAsync);
                 endpoints.MapGet("/api/download-mta/{jobId}", HandleDownloadMtaResourceAsync);
@@ -201,11 +205,12 @@ namespace GTA5toMTA.Web
             }
 
             string texName = Uri.UnescapeDataString(rawName).Trim();
-            if (!session.TryGetTexturePng(texName, 256, out byte[] png))
+            if (!session.TryGetTexturePngOrCustom(texName, 512, out byte[] png))
             {
                 ctx.Response.StatusCode = 404;
                 return;
             }
+            ctx.Response.Headers["Cache-Control"] = "no-store, max-age=0";
             ctx.Response.ContentType = "image/png";
             ctx.Response.Headers["Cache-Control"] = "public, max-age=3600";
             await ctx.Response.Body.WriteAsync(png, 0, png.Length);
@@ -332,6 +337,8 @@ namespace GTA5toMTA.Web
                     a.BoundsMatched,
                     a.NormalsOutwardVerified,
                     a.SelfCheckPassed,
+                    hasPopupHeadlights = a.Logs.Any(l => l.Contains("misc_a", StringComparison.OrdinalIgnoreCase)),
+                    soundFiles = a.SoundFiles,
                     a.Warnings,
                     a.Errors,
                     dffRel = ToRelOrNull(outputDir, a.DffPath),
@@ -414,7 +421,7 @@ namespace GTA5toMTA.Web
             int vehCursor = 0;
             int objCursor = 0;
             var usedIds = new HashSet<int>();
-            var entries = new List<(int Id, bool UseRequestModel, bool IsVehicle, string Name, string DffRel, string TxdRel, string ColRel, float[] Offset)>();
+            var entries = new List<(int Id, bool UseRequestModel, bool IsVehicle, string Name, string DffRel, string TxdRel, string ColRel, float[] Offset, Dictionary<string, string> SoundFiles)>();
 
             int objectCount = 0;
             for (int i = 0; i < state.Report.Assets.Count; i++)
@@ -450,12 +457,19 @@ namespace GTA5toMTA.Web
                 }
                 else if (isVehicle)
                 {
-                    do
+                    if (a.Logs.Any(l => l.Contains("misc_a", StringComparison.OrdinalIgnoreCase)) && usedIds.Add(477))
                     {
-                        targetId = vehCursor < DefaultVehicleIds.Length
-                            ? DefaultVehicleIds[vehCursor++]
-                            : (400 + (vehCursor++ % 210));
-                    } while (!usedIds.Add(targetId) && vehCursor < 300);
+                        targetId = 477; // ZR-350 supports automatic pop-up headlights (misc_a)
+                    }
+                    else
+                    {
+                        do
+                        {
+                            targetId = vehCursor < DefaultVehicleIds.Length
+                                ? DefaultVehicleIds[vehCursor++]
+                                : (400 + (vehCursor++ % 210));
+                        } while (!usedIds.Add(targetId) && vehCursor < 300);
+                    }
                 }
                 else if (objCursor < DefaultObjectIds.Length)
                 {
@@ -469,7 +483,7 @@ namespace GTA5toMTA.Web
                     targetId = 1337;
                 }
 
-                entries.Add((targetId, useRequest, isVehicle, a.AssetName ?? "model", dffRel, txdRel, colRel, a.PlacementOffset));
+                entries.Add((targetId, useRequest, isVehicle, a.AssetName ?? "model", dffRel, txdRel, colRel, a.PlacementOffset, a.SoundFiles));
             }
 
             if (entries.Count == 0)
@@ -489,6 +503,7 @@ namespace GTA5toMTA.Web
             luaSb.AppendLine("local MODELS = {");
 
             var uniqueFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            bool anyVehicleSounds = false;
             foreach (var e in entries)
             {
                 string txdLua = e.TxdRel != null ? $"\"models/{EscapeLua(e.TxdRel)}\"" : "nil";
@@ -500,7 +515,22 @@ namespace GTA5toMTA.Web
                     ? string.Format(System.Globalization.CultureInfo.InvariantCulture,
                         ", x = {0:F3}, y = {1:F3}, z = {2:F3}", e.Offset[0], e.Offset[1], e.Offset[2])
                     : string.Empty;
-                luaSb.AppendLine($"  {{ id = {e.Id}, dynamic = {reqFlag}, kind = \"{kind}\", name = \"{EscapeLua(e.Name)}\", txd = {txdLua}, col = {colLua}, dff = {dffLua}{coordsLua} }},");
+                string soundsLua = string.Empty;
+                if (e.IsVehicle && e.SoundFiles != null && e.SoundFiles.Count > 0)
+                {
+                    anyVehicleSounds = true;
+                    var parts = new List<string>();
+                    foreach (var kv in e.SoundFiles.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase))
+                    {
+                        if (string.IsNullOrWhiteSpace(kv.Value)) continue;
+                        string relSound = kv.Value.Replace('\\', '/');
+                        uniqueFiles.Add(relSound);
+                        parts.Add($"{EscapeLua(kv.Key)} = \"models/{EscapeLua(relSound)}\"");
+                    }
+                    if (parts.Count > 0)
+                        soundsLua = ", sounds = { " + string.Join(", ", parts) + " }";
+                }
+                luaSb.AppendLine($"  {{ id = {e.Id}, dynamic = {reqFlag}, kind = \"{kind}\", name = \"{EscapeLua(e.Name)}\", txd = {txdLua}, col = {colLua}, dff = {dffLua}{coordsLua}{soundsLua} }},");
 
                 if (e.TxdRel != null) uniqueFiles.Add(e.TxdRel);
                 if (e.ColRel != null) uniqueFiles.Add(e.ColRel);
@@ -511,6 +541,7 @@ namespace GTA5toMTA.Web
             luaSb.AppendLine();
             luaSb.AppendLine("local allocatedIds = {}");
             luaSb.AppendLine("local spawnedObjects = {}");
+            luaSb.AppendLine("local SOUND_MODELS = {}");
             luaSb.AppendLine();
             luaSb.AppendLine("addEventHandler(\"onClientResourceStart\", resourceRoot, function()");
             luaSb.AppendLine("  for _, m in ipairs(MODELS) do");
@@ -526,6 +557,10 @@ namespace GTA5toMTA.Web
             luaSb.AppendLine("      end");
             luaSb.AppendLine("    end");
             luaSb.AppendLine("    if targetId then");
+            luaSb.AppendLine("      if m.dynamic and m.kind == \"object\" then");
+            luaSb.AppendLine("        -- the requested ID copies model 1337 (a breakable street bin) and its physics: map parts would break");
+            luaSb.AppendLine("        pcall(engineSetModelPhysicalPropertiesGroup, targetId, -1)");
+            luaSb.AppendLine("      end");
             luaSb.AppendLine("      if m.txd and fileExists(m.txd) then");
             luaSb.AppendLine("        local txd = engineLoadTXD(m.txd)");
             luaSb.AppendLine("        if txd then engineImportTXD(txd, targetId) end");
@@ -544,6 +579,9 @@ namespace GTA5toMTA.Web
             luaSb.AppendLine("          end");
             luaSb.AppendLine("        end");
             luaSb.AppendLine("      end");
+            luaSb.AppendLine("      if m.kind == \"vehicle\" and m.sounds then");
+            luaSb.AppendLine("        SOUND_MODELS[targetId] = m.sounds");
+            luaSb.AppendLine("      end");
             luaSb.AppendLine("      if m.dynamic then");
             luaSb.AppendLine("        outputDebugString(\"[GTA5toMTA] Loaded \" .. tostring(m.name) .. \" (\" .. m.kind .. \") -> ID \" .. tostring(targetId), 3)");
             luaSb.AppendLine("      end");
@@ -552,6 +590,8 @@ namespace GTA5toMTA.Web
             luaSb.AppendLine("        local obj = createObject(targetId, m.x, m.y, m.z)");
             luaSb.AppendLine("        if obj then");
             luaSb.AppendLine("          setElementDoubleSided(obj, true)");
+            luaSb.AppendLine("          setObjectBreakable(obj, false) -- map parts are buildings: never broken or moved");
+            luaSb.AppendLine("          setElementFrozen(obj, true)");
             luaSb.AppendLine("          table.insert(spawnedObjects, obj)");
             luaSb.AppendLine("          outputDebugString(string.format(\"[GTA5toMTA] Spawned YMAP chunk %s at %.2f, %.2f, %.2f\", tostring(m.name), m.x, m.y, m.z), 3)");
             luaSb.AppendLine("        end");
@@ -561,6 +601,7 @@ namespace GTA5toMTA.Web
             luaSb.AppendLine("end)");
             luaSb.AppendLine();
             luaSb.AppendLine("addEventHandler(\"onClientResourceStop\", resourceRoot, function()");
+            luaSb.AppendLine("  if type(cleanupAllVehicleSounds) == \"function\" then cleanupAllVehicleSounds() end");
             luaSb.AppendLine("  for _, obj in ipairs(spawnedObjects) do");
             luaSb.AppendLine("    if isElement(obj) then destroyElement(obj) end");
             luaSb.AppendLine("  end");
@@ -570,6 +611,9 @@ namespace GTA5toMTA.Web
             luaSb.AppendLine("    end");
             luaSb.AppendLine("  end");
             luaSb.AppendLine("end)");
+
+            if (anyVehicleSounds)
+                AppendMtaVehicleSoundLua(luaSb);
 
             foreach (var rel in uniqueFiles.OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
             {
@@ -594,6 +638,146 @@ namespace GTA5toMTA.Web
             ctx.Response.ContentType = "application/zip";
             ctx.Response.Headers["Content-Disposition"] = $"attachment; filename=\"gta5tomta_resource_{jobId.Substring(0, 8)}.zip\"";
             await ms.CopyToAsync(ctx.Response.Body);
+        }
+
+        private static void AppendMtaVehicleSoundLua(System.Text.StringBuilder sb)
+        {
+            sb.AppendLine();
+            sb.AppendLine("-- Assetto Corsa .bank extracted 3D vehicle sound engine");
+            sb.AppendLine("local vehAudioState = {}");
+            sb.AppendLine("local vanillaEngineMuted = false");
+            sb.AppendLine("local vanillaHornMuted = false");
+            sb.AppendLine();
+            sb.AppendLine("local function setVanillaAudioMuted(muteEngine, muteHorn)");
+            sb.AppendLine("  if muteEngine ~= vanillaEngineMuted then");
+            sb.AppendLine("    vanillaEngineMuted = muteEngine");
+            sb.AppendLine("    local en = not muteEngine");
+            sb.AppendLine("    for g = 7, 16 do setWorldSoundEnabled(g, en) end");
+            sb.AppendLine("    setWorldSoundEnabled(40, en)");
+            sb.AppendLine("  end");
+            sb.AppendLine("  if muteHorn ~= vanillaHornMuted then");
+            sb.AppendLine("    vanillaHornMuted = muteHorn");
+            sb.AppendLine("    setWorldSoundEnabled(17, not muteHorn)");
+            sb.AppendLine("  end");
+            sb.AppendLine("end");
+            sb.AppendLine();
+            sb.AppendLine("local function stopVehicleAudio(veh)");
+            sb.AppendLine("  local st = vehAudioState[veh]");
+            sb.AppendLine("  if not st then return end");
+            sb.AppendLine("  for _, snd in pairs(st.loops) do");
+            sb.AppendLine("    if isElement(snd) then destroyElement(snd) end");
+            sb.AppendLine("  end");
+            sb.AppendLine("  if isElement(st.horn) then destroyElement(st.horn) end");
+            sb.AppendLine("  vehAudioState[veh] = nil");
+            sb.AppendLine("end");
+            sb.AppendLine();
+            sb.AppendLine("function cleanupAllVehicleSounds()");
+            sb.AppendLine("  for veh in pairs(vehAudioState) do stopVehicleAudio(veh) end");
+            sb.AppendLine("  setVanillaAudioMuted(false, false)");
+            sb.AppendLine("end");
+            sb.AppendLine();
+            sb.AppendLine("local function playOneShotOnVehicle(veh, path, vol, speed)");
+            sb.AppendLine("  if not path or not fileExists(path) then return end");
+            sb.AppendLine("  local x, y, z = getElementPosition(veh)");
+            sb.AppendLine("  local s = playSound3D(path, x, y, z, false)");
+            sb.AppendLine("  if s then");
+            sb.AppendLine("    attachElements(s, veh)");
+            sb.AppendLine("    setSoundMinDistance(s, 10)");
+            sb.AppendLine("    setSoundMaxDistance(s, 95)");
+            sb.AppendLine("    setSoundVolume(s, vol or 0.75)");
+            sb.AppendLine("    if speed then setSoundSpeed(s, speed) end");
+            sb.AppendLine("  end");
+            sb.AppendLine("end");
+            sb.AppendLine();
+            sb.AppendLine("addEventHandler(\"onClientRender\", root, function()");
+            sb.AppendLine("  if not next(SOUND_MODELS) then return end");
+            sb.AppendLine("  local myVeh = getPedOccupiedVehicle(localPlayer)");
+            sb.AppendLine("  local mySpec = myVeh and isElement(myVeh) and SOUND_MODELS[getElementModel(myVeh)] or nil");
+            sb.AppendLine("  setVanillaAudioMuted(mySpec ~= nil and getVehicleEngineState(myVeh) ~= false, mySpec ~= nil and mySpec.horn ~= nil)");
+            sb.AppendLine("  local seen = {}");
+            sb.AppendLine("  for _, veh in ipairs(getElementsByType(\"vehicle\", root, true)) do");
+            sb.AppendLine("    local spec = SOUND_MODELS[getElementModel(veh)]");
+            sb.AppendLine("    if spec and getVehicleEngineState(veh) ~= false then");
+            sb.AppendLine("      seen[veh] = true");
+            sb.AppendLine("      local st = vehAudioState[veh]");
+            sb.AppendLine("      if not st then");
+            sb.AppendLine("        st = { loops = {}, rpm = 0.08, revHold = 0, gear = 1, wasAccel = false, fxTick = 0 }");
+            sb.AppendLine("        local x, y, z = getElementPosition(veh)");
+            sb.AppendLine("        for _, key in ipairs({ \"engine_idle\", \"engine_low\", \"engine_mid\", \"engine_high\" }) do");
+            sb.AppendLine("          local path = spec[key]");
+            sb.AppendLine("          if path and fileExists(path) then");
+            sb.AppendLine("            local s = playSound3D(path, x, y, z, true)");
+            sb.AppendLine("            if s then");
+            sb.AppendLine("              attachElements(s, veh)");
+            sb.AppendLine("              setSoundMinDistance(s, 12)");
+            sb.AppendLine("              setSoundMaxDistance(s, 110)");
+            sb.AppendLine("              if veh == myVeh and setSoundPanningEnabled then pcall(setSoundPanningEnabled, s, false) end");
+            sb.AppendLine("              setSoundVolume(s, key == \"engine_idle\" and 0.70 or 0)");
+            sb.AppendLine("              st.loops[key] = s");
+            sb.AppendLine("            end");
+            sb.AppendLine("          end");
+            sb.AppendLine("        end");
+            sb.AppendLine("        st.gear = math.max(1, getVehicleCurrentGear(veh) or 1)");
+            sb.AppendLine("        vehAudioState[veh] = st");
+            sb.AppendLine("      end");
+            sb.AppendLine("      local vx, vy, vz = getElementVelocity(veh)");
+            sb.AppendLine("      local kmh = math.sqrt(vx * vx + vy * vy + vz * vz) * 180");
+            sb.AppendLine("      local gear = math.max(1, getVehicleCurrentGear(veh) or 1)");
+            sb.AppendLine("      local driver = getVehicleController(veh)");
+            sb.AppendLine("      local accel = driver and isElement(driver) and getElementType(driver) == \"player\" and getPedControlState(driver, \"accelerate\") or false");
+            sb.AppendLine("      if kmh < 7 and accel then");
+            sb.AppendLine("        st.revHold = math.min(0.82, st.revHold + 0.032)");
+            sb.AppendLine("      else");
+            sb.AppendLine("        st.revHold = math.max(0, st.revHold - 0.04)");
+            sb.AppendLine("      end");
+            sb.AppendLine("      local gearFloor = (gear - 1) * 26");
+            sb.AppendLine("      local gearSpan = 42 + gear * 12");
+            sb.AppendLine("      local gearRatio = math.min(1.0, math.max(0.0, (kmh - gearFloor * 0.45) / gearSpan))");
+            sb.AppendLine("      local targetRpm = math.min(1.0, math.max(0.05, gearRatio * 0.85 + st.revHold * 0.65 + (accel and 0.12 or 0)))");
+            sb.AppendLine("      st.rpm = st.rpm + (targetRpm - st.rpm) * 0.14");
+            sb.AppendLine("      local r = st.rpm");
+            sb.AppendLine("      local idleW = math.max(0, 1.0 - r * 3.4)");
+            sb.AppendLine("      local lowW  = math.max(0, 1.0 - math.abs(r - 0.28) * 3.3)");
+            sb.AppendLine("      local midW  = math.max(0, 1.0 - math.abs(r - 0.58) * 3.1)");
+            sb.AppendLine("      local highW = math.max(0, (r - 0.56) / 0.44)");
+            sb.AppendLine("      local sumW = idleW + lowW + midW + highW");
+            sb.AppendLine("      if sumW < 0.001 then sumW = 1 end");
+            sb.AppendLine("      local master = accel and 0.90 or 0.72");
+            sb.AppendLine("      if st.loops.engine_idle then setSoundVolume(st.loops.engine_idle, (idleW / sumW) * master); setSoundSpeed(st.loops.engine_idle, 0.94 + r * 0.28) end");
+            sb.AppendLine("      if st.loops.engine_low  then setSoundVolume(st.loops.engine_low,  (lowW  / sumW) * master); setSoundSpeed(st.loops.engine_low,  0.88 + r * 0.34) end");
+            sb.AppendLine("      if st.loops.engine_mid  then setSoundVolume(st.loops.engine_mid,  (midW  / sumW) * master); setSoundSpeed(st.loops.engine_mid,  0.86 + r * 0.36) end");
+            sb.AppendLine("      if st.loops.engine_high then setSoundVolume(st.loops.engine_high, (highW / sumW) * master); setSoundSpeed(st.loops.engine_high, 0.86 + r * 0.38) end");
+            sb.AppendLine("      local now = getTickCount()");
+            sb.AppendLine("      if gear > st.gear and kmh > 18 and now - st.fxTick > 300 then");
+            sb.AppendLine("        st.fxTick = now");
+            sb.AppendLine("        playOneShotOnVehicle(veh, spec.gear, 0.65, 1.0)");
+            sb.AppendLine("        playOneShotOnVehicle(veh, spec.turbo, 0.55, 1.02)");
+            sb.AppendLine("      elseif st.wasAccel and not accel and r > 0.52 and now - st.fxTick > 450 then");
+            sb.AppendLine("        st.fxTick = now");
+            sb.AppendLine("        playOneShotOnVehicle(veh, spec.turbo, 0.55, 1.0)");
+            sb.AppendLine("        playOneShotOnVehicle(veh, spec.backfire, 0.72, 1.0)");
+            sb.AppendLine("      end");
+            sb.AppendLine("      st.gear = gear");
+            sb.AppendLine("      st.wasAccel = accel");
+            sb.AppendLine("      if spec.horn and fileExists(spec.horn) then");
+            sb.AppendLine("        local honk = (driver == localPlayer) and getPedControlState(localPlayer, \"horn\")");
+            sb.AppendLine("        if honk and not isElement(st.horn) then");
+            sb.AppendLine("          local x, y, z = getElementPosition(veh)");
+            sb.AppendLine("          st.horn = playSound3D(spec.horn, x, y, z, true)");
+            sb.AppendLine("          if st.horn then attachElements(st.horn, veh); setSoundMinDistance(st.horn, 12); setSoundMaxDistance(st.horn, 95); setSoundVolume(st.horn, 0.80) end");
+            sb.AppendLine("        elseif not honk and isElement(st.horn) then");
+            sb.AppendLine("          destroyElement(st.horn); st.horn = nil");
+            sb.AppendLine("        end");
+            sb.AppendLine("      end");
+            sb.AppendLine("    end");
+            sb.AppendLine("  end");
+            sb.AppendLine("  for veh in pairs(vehAudioState) do");
+            sb.AppendLine("    if not seen[veh] or not isElement(veh) then stopVehicleAudio(veh) end");
+            sb.AppendLine("  end");
+            sb.AppendLine("end)");
+            sb.AppendLine();
+            sb.AppendLine("addEventHandler(\"onClientElementDestroy\", root, function() if vehAudioState[source] then stopVehicleAudio(source) end end)");
+            sb.AppendLine("addEventHandler(\"onClientElementStreamOut\", root, function() if vehAudioState[source] then stopVehicleAudio(source) end end)");
         }
 
         private static void AddTextZipEntry(ZipArchive zip, string entryName, string content)
@@ -727,6 +911,241 @@ namespace GTA5toMTA.Web
             await ctx.Response.SendFileAsync(fullPath);
         }
 
+        private async Task HandleAcConvertAsync(HttpContext ctx)
+        {
+            if (!ctx.Request.HasFormContentType)
+            {
+                ctx.Response.StatusCode = 400;
+                await ctx.Response.WriteAsync("Expected multipart/form-data upload.");
+                return;
+            }
+
+            var form = await ctx.Request.ReadFormAsync();
+            if (form.Files.Count == 0)
+            {
+                ctx.Response.StatusCode = 400;
+                await ctx.Response.WriteAsync("Upload a .kn5 file (and optional external skin/texture files).");
+                return;
+            }
+
+            var cfg = ParseConfigFromForm(form);
+            bool dryRun = string.Equals(form["dryRun"], "true", StringComparison.OrdinalIgnoreCase);
+            bool skipBlurMeshes = !bool.TryParse(form["skipBlurMeshes"], out bool sb) || sb;
+            bool rightHandDrive = bool.TryParse(form["rightHandDrive"], out bool rhd) && rhd;
+
+            string jobId = Guid.NewGuid().ToString("N");
+            string workDir = Path.Combine(Path.GetTempPath(), "gta5tomta_web", jobId);
+            string inputDir = Path.Combine(workDir, "input");
+            string outputDir = Path.Combine(workDir, "output");
+            Directory.CreateDirectory(inputDir);
+            Directory.CreateDirectory(outputDir);
+
+            try
+            {
+                int savedCount = 0;
+                foreach (var file in form.Files)
+                {
+                    if (file.Length <= 0) continue;
+                    string rel = SanitizeRelativePath(file.FileName);
+                    if (string.IsNullOrEmpty(rel)) rel = Path.GetFileName(file.FileName);
+                    if (string.IsNullOrEmpty(rel)) continue;
+                    string dest = Path.Combine(inputDir, rel);
+                    Directory.CreateDirectory(Path.GetDirectoryName(dest) ?? inputDir);
+                    using (var fs = File.Create(dest))
+                    {
+                        await file.CopyToAsync(fs);
+                    }
+                    savedCount++;
+                }
+
+                string kn5Path = Core.AssettoCorsa.Kn5Reader.PickPrimaryKn5File(inputDir);
+                if (string.IsNullOrEmpty(kn5Path))
+                {
+                    ctx.Response.StatusCode = 400;
+                    await ctx.Response.WriteAsync("No .kn5 Assetto Corsa file found in upload.");
+                    return;
+                }
+
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                var extTextures = EditorSceneService.LoadAcExternalTextures(inputDir);
+                var kn5 = Core.AssettoCorsa.Kn5Reader.ReadFile(kn5Path);
+                string baseName = SanitizeRelativePath(Path.GetFileNameWithoutExtension(kn5Path)).Replace('\\', '_').Replace('/', '_');
+                if (string.IsNullOrWhiteSpace(baseName)) baseName = "ac_vehicle";
+                string outName = $"{cfg.OutputPrefix}{baseName}{cfg.OutputSuffix}";
+
+                var conv = Core.AssettoCorsa.AcVehicleConverter.ConvertKn5ToVehicle(
+                    kn5, outName, cfg, extTextures, skipBlurMeshes, rightHandDrive);
+                var assetReport = Core.AssettoCorsa.AcVehicleConverter.WriteConvertedVehicle(
+                    conv, outputDir, outName, cfg, dryRun);
+
+                string bankPath = Core.AssettoCorsa.FmodBankExtractor.FindBankFile(inputDir);
+                if (!string.IsNullOrEmpty(bankPath))
+                {
+                    if (cfg.IncludeVehicleSounds)
+                    {
+                        if (dryRun)
+                        {
+                            assetReport.Logs.Add($"FMOD .bank detected: {Path.GetFileName(bankPath)} (audio extraction enabled on export).");
+                        }
+                        else
+                        {
+                            assetReport.SoundFiles = Core.AssettoCorsa.FmodBankExtractor.ExtractRoleSoundsToDirectory(
+                                bankPath, outputDir, outName, assetReport.Logs, assetReport.Warnings);
+                        }
+                    }
+                    else
+                    {
+                        assetReport.Logs.Add($"FMOD .bank detected ({Path.GetFileName(bankPath)}), skipped because IncludeVehicleSounds is disabled.");
+                    }
+                }
+
+                sw.Stop();
+                var batchReport = new BatchReport
+                {
+                    TotalJobs = 1,
+                    Succeeded = assetReport.Status == AssetStatus.Success || assetReport.Status == AssetStatus.DryRun ? 1 : 0,
+                    Failed = assetReport.Status == AssetStatus.Failed ? 1 : 0,
+                    TotalElapsedMs = sw.Elapsed.TotalMilliseconds
+                };
+                batchReport.Assets.Add(assetReport);
+
+                await FinalizeAndWriteJobResponseAsync(ctx, jobId, workDir, outputDir, savedCount, dryRun, batchReport);
+            }
+            catch (Exception ex)
+            {
+                ctx.Response.StatusCode = 500;
+                await WriteJsonAsync(ctx, new { error = ex.Message });
+            }
+        }
+
+        private async Task HandleAcInspectAsync(HttpContext ctx)
+        {
+            if (!ctx.Request.HasFormContentType)
+            {
+                ctx.Response.StatusCode = 400;
+                await ctx.Response.WriteAsync("Expected multipart/form-data upload.");
+                return;
+            }
+
+            var form = await ctx.Request.ReadFormAsync();
+            if (form.Files.Count == 0)
+            {
+                ctx.Response.StatusCode = 400;
+                await ctx.Response.WriteAsync("Upload a .kn5 file to inspect in the 3D Editor.");
+                return;
+            }
+
+            var cfg = ParseConfigFromForm(form);
+            bool skipBlurMeshes = !bool.TryParse(form["skipBlurMeshes"], out bool sb) || sb;
+            bool rightHandDrive = bool.TryParse(form["rightHandDrive"], out bool rhd) && rhd;
+
+            string sessionId = Guid.NewGuid().ToString("N");
+            string workDir = Path.Combine(Path.GetTempPath(), "gta5tomta_editor", sessionId);
+            string inputDir = Path.Combine(workDir, "input");
+            Directory.CreateDirectory(inputDir);
+
+            try
+            {
+                foreach (var file in form.Files)
+                {
+                    if (file.Length <= 0) continue;
+                    string rel = SanitizeRelativePath(file.FileName);
+                    if (string.IsNullOrEmpty(rel)) rel = Path.GetFileName(file.FileName);
+                    if (string.IsNullOrEmpty(rel)) continue;
+                    string dest = Path.Combine(inputDir, rel);
+                    Directory.CreateDirectory(Path.GetDirectoryName(dest) ?? inputDir);
+                    using (var fs = File.Create(dest))
+                    {
+                        await file.CopyToAsync(fs);
+                    }
+                }
+
+                var session = EditorSceneService.InspectAssettoCorsaWorkspace(
+                    sessionId, inputDir, workDir, cfg, skipBlurMeshes, rightHandDrive);
+                _editorSessions[sessionId] = session;
+                await WriteJsonAsync(ctx, session.Metadata);
+            }
+            catch (Exception ex)
+            {
+                ctx.Response.StatusCode = 500;
+                await WriteJsonAsync(ctx, new { error = ex.Message });
+            }
+        }
+
+        private sealed class EditorReoptimizeRequest
+        {
+            public ConversionConfig Config { get; set; }
+            public bool? AcSkipBlurMeshes { get; set; }
+            public bool? AcRightHandDrive { get; set; }
+        }
+
+        private async Task HandleEditorReoptimizeAsync(HttpContext ctx)
+        {
+            string sessionId = ctx.Request.RouteValues["sessionId"]?.ToString();
+            if (string.IsNullOrEmpty(sessionId) || !_editorSessions.TryGetValue(sessionId, out var session))
+            {
+                ctx.Response.StatusCode = 404;
+                await WriteJsonAsync(ctx, new { error = "Editor session not found or expired." });
+                return;
+            }
+
+            try
+            {
+                var req = await JsonSerializer.DeserializeAsync<EditorReoptimizeRequest>(ctx.Request.Body, new JsonSerializerOptions
+                {
+                    PropertyNameCaseInsensitive = true
+                });
+                var cfg = req?.Config ?? session.InitialConfig ?? new ConversionConfig();
+                var meta = EditorSceneService.ReoptimizeSession(session, cfg, req?.AcSkipBlurMeshes, req?.AcRightHandDrive);
+                await WriteJsonAsync(ctx, meta);
+            }
+            catch (Exception ex)
+            {
+                ctx.Response.StatusCode = 500;
+                await WriteJsonAsync(ctx, new { error = ex.Message });
+            }
+        }
+
+        private async Task HandleEditorTextureUploadAsync(HttpContext ctx)
+        {
+            string sessionId = ctx.Request.RouteValues["sessionId"]?.ToString();
+            if (string.IsNullOrEmpty(sessionId) || !_editorSessions.TryGetValue(sessionId, out var session))
+            {
+                ctx.Response.StatusCode = 404;
+                await WriteJsonAsync(ctx, new { error = "Editor session not found." });
+                return;
+            }
+            if (!int.TryParse(ctx.Request.RouteValues["archIdx"]?.ToString(), out int archIdx) ||
+                !int.TryParse(ctx.Request.RouteValues["matIdx"]?.ToString(), out int matIdx))
+            {
+                ctx.Response.StatusCode = 400;
+                await WriteJsonAsync(ctx, new { error = "Invalid material target indices." });
+                return;
+            }
+
+            try
+            {
+                var form = await ctx.Request.ReadFormAsync();
+                var file = form.Files.Count > 0 ? form.Files[0] : null;
+                if (file == null || file.Length <= 0)
+                {
+                    ctx.Response.StatusCode = 400;
+                    await WriteJsonAsync(ctx, new { error = "No texture file uploaded." });
+                    return;
+                }
+                using var ms = new MemoryStream();
+                await file.CopyToAsync(ms);
+                string normName = EditorSceneService.ReplaceMaterialTexture(
+                    session, archIdx, matIdx, file.FileName, ms.ToArray());
+                await WriteJsonAsync(ctx, new { ok = true, textureName = normName });
+            }
+            catch (Exception ex)
+            {
+                ctx.Response.StatusCode = 500;
+                await WriteJsonAsync(ctx, new { error = ex.Message });
+            }
+        }
+
         private static ConversionConfig ParseConfigFromForm(IFormCollection form)
         {
             var cfg = new ConversionConfig { EnableCache = false };
@@ -788,6 +1207,40 @@ namespace GTA5toMTA.Web
                 cfg.SkipMergedYmapArchetypes = skipMerged;
             if (bool.TryParse(form["ymapSafeChunkSplit"], out bool safeSplit))
                 cfg.YmapSafeChunkSplit = safeSplit;
+
+            // Vehicle poly / file-size optimization
+            if (int.TryParse(form["vehicleTriangleBudget"], out int vehTriBudget) && vehTriBudget >= 0)
+                cfg.VehicleTriangleBudget = vehTriBudget;
+            if (bool.TryParse(form["compactVehicleTextures"], out bool compactTex))
+                cfg.CompactVehicleTextures = compactTex;
+            if (bool.TryParse(form["cullHiddenVehicleFacesOnSimplify"], out bool cullHidden))
+                cfg.CullHiddenVehicleFacesOnSimplify = cullHidden;
+            if (bool.TryParse(form["includeVehicleSounds"], out bool includeSounds))
+                cfg.IncludeVehicleSounds = includeSounds;
+
+            // Vehicle gloss / shine / reflection controls
+            if (Enum.TryParse<VehicleGlossPreset>(form["vehicleGloss"], true, out var glossPreset))
+                cfg.VehicleGloss = glossPreset;
+            if (float.TryParse(form["vehicleReflectionIntensity"], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float vRefl))
+                cfg.VehicleReflectionIntensity = vRefl;
+            if (float.TryParse(form["vehicleSpecularIntensity"], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float vSpec))
+                cfg.VehicleSpecularIntensity = vSpec;
+            if (float.TryParse(form["vehicleEnvMapIntensity"], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float vEnv))
+                cfg.VehicleEnvMapIntensity = vEnv;
+            if (float.TryParse(form["vehicleChromeReflection"], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float vChrome))
+                cfg.VehicleChromeReflection = vChrome;
+            if (float.TryParse(form["vehicleGlassReflection"], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float vGlass))
+                cfg.VehicleGlassReflection = vGlass;
+
+            // Extra shared texture directories (semicolon / newline separated)
+            if (!string.IsNullOrWhiteSpace(form["sharedYtdDirectories"]))
+            {
+                var dirs = form["sharedYtdDirectories"].ToString()
+                    .Split(new[] { ';', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
+                    .Select(s => s.Trim())
+                    .Where(s => !string.IsNullOrEmpty(s));
+                cfg.SharedYtdDirectories = (cfg.SharedYtdDirectories ?? Array.Empty<string>()).Concat(dirs).ToArray();
+            }
 
             cfg.Validate();
             return cfg;

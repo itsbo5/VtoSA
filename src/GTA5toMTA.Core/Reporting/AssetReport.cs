@@ -91,6 +91,8 @@ namespace GTA5toMTA.Core.Reporting
         public List<string> Warnings { get; } = new List<string>();
         public List<string> Errors { get; } = new List<string>();
         public List<string> Logs { get; } = new List<string>();
+        /// <summary>Relative paths (under output root) of extracted MTA-ready vehicle audio clips, keyed by role (e.g. engine_idle, turbo, horn).</summary>
+        public Dictionary<string, string> SoundFiles { get; set; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         public double ElapsedMs { get; set; }
 

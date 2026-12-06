@@ -223,7 +223,7 @@ namespace GTA5toMTA.Core.Pipeline
                 if (a != null) lights.Add(GTA5toMTA.Core.Lighting.SceneLight.FromGtaV(a, outName));
 
             // 1. Extract and process static mesh (selected LOD)
-            var rawMesh = MeshExtractor.ExtractStaticMesh(drawable, outName, config.TargetLod);
+            var rawMesh = MeshExtractor.ExtractStaticMesh(drawable, outName, config.TargetLod, config.DecalLift);
             var processedMesh = MeshProcessor.Process(rawMesh, config, out var meshWarnings, lights, report.Logs);
             var outLights = MeshProcessor.TransformLightsLikeMesh(lights, config.ScaleFactor, processedMesh.AppliedPivotOffset);
             report.Warnings.AddRange(meshWarnings);
@@ -243,11 +243,13 @@ namespace GTA5toMTA.Core.Pipeline
                     if (string.IsNullOrWhiteSpace(mat.DiffuseTextureName)) continue;
                     string texKey = mat.DiffuseTextureName.Trim();
                     if (presentNames.Contains(texKey)) continue;
-                    if (sharedTextures.TryResolve(texKey, out var sharedTex))
+                    if (sharedTextures.TryResolve(texKey, out var sharedTex, out var matchedVia))
                     {
-                        sourceTextures.Add(sharedTex);
-                        presentNames.Add(texKey);
-                        report.Logs.Add($"Resolved missing texture '{texKey}' from shared .ytd dictionary in batch.");
+                        string resolvedName = (sharedTex.Name ?? texKey).Trim();
+                        mat.DiffuseTextureName = resolvedName;
+                        if (presentNames.Add(resolvedName))
+                            sourceTextures.Add(sharedTex);
+                        report.Logs.Add($"Resolved missing texture '{texKey}' -> '{resolvedName}' from shared .ytd ({matchedVia}).");
                     }
                 }
             }
@@ -263,20 +265,7 @@ namespace GTA5toMTA.Core.Pipeline
                     report.Logs.Add($"Packed {sourceTextures.Count} referenced texture(s); skipped {before - sourceTextures.Count} unreferenced.");
             }
 
-            var convertedTextures = new List<ConvertedTexture>();
-
-            foreach (var tex in sourceTextures)
-            {
-                try
-                {
-                    var converted = TextureProcessor.ConvertCodeWalkerTexture(tex, nameMapper, config, report.Warnings);
-                    convertedTextures.Add(converted);
-                }
-                catch (Exception ex)
-                {
-                    report.Warnings.Add($"Failed converting texture '{tex.Name}': {ex.Message}");
-                }
-            }
+            var convertedTextures = DecalTextures.ConvertAll(sourceTextures, processedMesh.Materials, nameMapper, config, report.Warnings, report.Logs, rawMesh.SkippedDecalTriangles, rawMesh.LiftedDecalVertices);
             var convertedNames = new HashSet<string>(convertedTextures.Select(t => (t.OriginalName ?? "").Trim()), StringComparer.OrdinalIgnoreCase);
             var standIns = MissingTextures.Resolve(outName, processedMesh.Materials, convertedNames, nameMapper, config, report.Warnings);
             convertedTextures.AddRange(standIns);
@@ -405,11 +394,13 @@ namespace GTA5toMTA.Core.Pipeline
                     if (string.IsNullOrWhiteSpace(mat.DiffuseTextureName)) continue;
                     string texKey = mat.DiffuseTextureName.Trim();
                     if (presentNames.Contains(texKey)) continue;
-                    if (sharedTextures.TryResolve(texKey, out var sharedTex))
+                    if (sharedTextures.TryResolve(texKey, out var sharedTex, out var matchedVia))
                     {
-                        sourceTextures.Add(sharedTex);
-                        presentNames.Add(texKey);
-                        report.Logs.Add($"Resolved missing vehicle texture '{texKey}' from shared .ytd.");
+                        string resolvedName = (sharedTex.Name ?? texKey).Trim();
+                        mat.DiffuseTextureName = resolvedName;
+                        if (presentNames.Add(resolvedName))
+                            sourceTextures.Add(sharedTex);
+                        report.Logs.Add($"Resolved missing vehicle texture '{texKey}' -> '{resolvedName}' from shared .ytd ({matchedVia}).");
                     }
                 }
             }
@@ -433,10 +424,26 @@ namespace GTA5toMTA.Core.Pipeline
             {
                 try
                 {
-                    var mode = alphaModes.TryGetValue((tex.Name ?? string.Empty).Trim(), out var am) ? am : TextureAlphaMode.Keep;
-                    var ct = TextureProcessor.ConvertCodeWalkerTexture(tex, nameMapper, config, report.Warnings, mode);
+                    string cleanName = (tex.Name ?? string.Empty).Trim();
+                    var mode = alphaModes.TryGetValue(cleanName, out var am) ? am : TextureAlphaMode.Keep;
+                    var texCfg = config;
+                    if (config.CompactVehicleTextures && config.MaxTextureSize > 512)
+                    {
+                        bool isHighResExterior = vehResult.AllMaterials.Any(m =>
+                            string.Equals(m.DiffuseTextureName?.Trim(), cleanName, StringComparison.OrdinalIgnoreCase) &&
+                            (m.Role == nameof(VehicleMaterialRole.Decal) || m.Role == nameof(VehicleMaterialRole.Plate) ||
+                             m.Role != null && m.Role.StartsWith("Paint", StringComparison.Ordinal) ||
+                             cleanName.Contains("template", StringComparison.OrdinalIgnoreCase) ||
+                             cleanName.Contains("livery", StringComparison.OrdinalIgnoreCase)));
+                        if (!isHighResExterior)
+                        {
+                            texCfg = config.Clone();
+                            texCfg.MaxTextureSize = 512;
+                        }
+                    }
+                    var ct = TextureProcessor.ConvertCodeWalkerTexture(tex, nameMapper, texCfg, report.Warnings, mode);
                     convertedTextures.Add(ct);
-                    convertedByOrig[(tex.Name ?? string.Empty).Trim()] = ct;
+                    convertedByOrig[cleanName] = ct;
                 }
                 catch (Exception ex)
                 {
@@ -518,7 +525,7 @@ namespace GTA5toMTA.Core.Pipeline
                         return ds;
                     }
                     var glassTint = mat.Role == nameof(VehicleMaterialRole.Glass) ? vehResult.Profile.GlassFallbackTint : null;
-                    var t = CreateVehicleFallbackTexture(orig, nameMapper, config, report.Warnings, glassTint);
+                    var t = GeneratedVehicleTextures.SmartStandIn(orig, mat.Role, nameMapper, config, report.Warnings, glassTint);
                     convertedByOrig[orig] = t;
                     return t;
                 });

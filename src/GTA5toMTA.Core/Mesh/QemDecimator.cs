@@ -88,6 +88,21 @@ namespace GTA5toMTA.Core.Mesh
         /// material and UVs on both sides, surface kept within the error limit) and try again. Needs <see cref="HalfEdgeCollapse"/>.
         /// </summary>
         public bool FlipNeedles { get; set; }
+
+        /// <summary>
+        /// Sharp dihedral crease threshold in degrees (0 = off). Adjacent triangles sharing an edge whose face normals
+        /// turn more than this angle are preserved as feature ridge lines even if they share a vertex record.
+        /// </summary>
+        public double CreaseAngleDeg { get; set; }
+
+        /// <summary>Penalty weight for sharp dihedral crease edges when <see cref="CreaseAngleDeg"/> is enabled.</summary>
+        public double CreaseWeight { get; set; } = 150.0;
+
+        /// <summary>
+        /// Uses Garland-Heckbert optimal vertex placement on smooth interior surfaces (where neither endpoint lies on a
+        /// border, material edge, UV seam, or sharp crease), preserving curved panels smoothly without dents.
+        /// </summary>
+        public bool OptimizeSmoothInteriorPositions { get; set; }
     }
 
     public sealed class DecimationStats
@@ -342,9 +357,13 @@ namespace GTA5toMTA.Core.Mesh
                 }
             }
 
-            // Feature lines (Part 12): per node, its neighbours along border / material-border / seam edges and the kind.
+            // Feature lines (Part 12): per node, its neighbours along border / material-border / seam / crease edges and the kind.
             var featNbr = features ? new List<(int Node, int Kind)>[nCount] : null;
             var featLocked = features ? new bool[nCount] : null;
+            double creaseCos = options.CreaseAngleDeg > 0.0 && options.CreaseAngleDeg < 179.0
+                ? Math.Cos(options.CreaseAngleDeg * Math.PI / 180.0)
+                : -2.0;
+
             foreach (var kv in edges)
             {
                 int n0 = (int)(kv.Key >> 32), n1 = (int)(kv.Key & 0xFFFFFFFF);
@@ -354,6 +373,17 @@ namespace GTA5toMTA.Core.Mesh
                 else if (tm[t0] != tm[t1]) { w = options.MaterialBorderWeight; kind = 2; }      // material border
                 else if (CornerVertex(tv, tn, t0, n0) != CornerVertex(tv, tn, t1, n0) ||
                          CornerVertex(tv, tn, t0, n1) != CornerVertex(tv, tn, t1, n1)) { w = options.SeamWeight; kind = 3; } // UV/normal seam
+                else if (creaseCos > -1.5)
+                {
+                    var fn0 = FaceNormal(nodePos, tn, t0);
+                    var fn1 = FaceNormal(nodePos, tn, t1);
+                    if (fn0 != Vector3.Zero && fn1 != Vector3.Zero && Vector3.Dot(fn0, fn1) < creaseCos)
+                    {
+                        w = options.CreaseWeight;
+                        kind = 4;
+                    }
+                    else continue;
+                }
                 else continue;
 
                 AddEdgeConstraint(quadric, nodePos, tn, n0, n1, t0, w);
@@ -417,12 +447,40 @@ namespace GTA5toMTA.Core.Mesh
                 if (a == b || nodeDead[a] || nodeDead[b]) return;
                 if (halfEdge)
                 {
-                    // the target is always the kept node's own position; try both directions
                     var q2 = Quadric.Sum(quadric[a], quadric[b]);
                     bool ab = CanRemove(b, a), ba = CanRemove(a, b);
                     if (!ab && !ba) return;
-                    // both directions are queued: when the cheaper one is refused (spike, UV...), the other may pass
                     double imp = Math.Max(nodeImportance[a], nodeImportance[b]);
+
+                    // Smooth interior vertices (neither on any feature/crease/seam/border nor locked): allow optimal QEM
+                    // placement along/near the edge so curved car body panels stay smooth instead of stepping/denting.
+                    bool smoothInterior = options.OptimizeSmoothInteriorPositions && !nodeLocked[a] && !nodeLocked[b] &&
+                                          (!features || ((featNbr[a] == null || featNbr[a].Count == 0) && (featNbr[b] == null || featNbr[b].Count == 0)));
+                    if (smoothInterior && ab)
+                    {
+                        var pa0 = nodePos[a];
+                        var pb0 = nodePos[b];
+                        var mid0 = (pa0 + pb0) * 0.5f;
+                        Vector3 bestPos = mid0;
+                        double bestCost = q2.Evaluate(mid0);
+                        double ca0 = q2.Evaluate(pa0), cb0 = q2.Evaluate(pb0);
+                        if (ca0 < bestCost) { bestCost = ca0; bestPos = pa0; }
+                        if (cb0 < bestCost) { bestCost = cb0; bestPos = pb0; }
+                        if (q2.TrySolve(out var opt0))
+                        {
+                            float edgeLen0 = (pb0 - pa0).Length();
+                            if ((opt0 - mid0).Length() <= edgeLen0 * 0.75f)
+                            {
+                                double co0 = q2.Evaluate(opt0);
+                                if (co0 < bestCost) { bestCost = co0; bestPos = opt0; }
+                            }
+                        }
+                        heap.Enqueue(new Candidate { Keep = a, Remove = b, VersionKeep = nodeVersion[a], VersionRemove = nodeVersion[b], Target = bestPos }, Math.Max(0.0, bestCost) * imp);
+                        return;
+                    }
+
+                    // the target is always the kept node's own position; try both directions
+                    // both directions are queued: when the cheaper one is refused (spike, UV...), the other may pass
                     if (ab) heap.Enqueue(new Candidate { Keep = a, Remove = b, VersionKeep = nodeVersion[a], VersionRemove = nodeVersion[b], Target = nodePos[a] }, Math.Max(0.0, q2.Evaluate(nodePos[a])) * imp);
                     if (ba) heap.Enqueue(new Candidate { Keep = b, Remove = a, VersionKeep = nodeVersion[b], VersionRemove = nodeVersion[a], Target = nodePos[b] }, Math.Max(0.0, q2.Evaluate(nodePos[b])) * imp);
                     return;
@@ -523,16 +581,45 @@ namespace GTA5toMTA.Core.Mesh
                 }
                 if (!limited) return true;
                 int newCount = fan.Count;
+                bool keptMoved = (targetPos - nodePos[a]).LengthSquared() > 1e-12f;
                 foreach (int ti in nodeTris[a])
                 {
                     if (tDead[ti]) continue;
                     int n0 = tn[ti * 3], n1 = tn[ti * 3 + 1], n2 = tn[ti * 3 + 2];
                     if (n0 == b || n1 == b || n2 == b) continue;
-                    fan.Add((nodePos[n0], nodePos[n1], nodePos[n2]));
+                    var q0 = (keptMoved && n0 == a) ? targetPos : nodePos[n0];
+                    var q1 = (keptMoved && n1 == a) ? targetPos : nodePos[n1];
+                    var q2 = (keptMoved && n2 == a) ? targetPos : nodePos[n2];
+                    if (keptMoved)
+                    {
+                        if (options.SpikeAspect > 0 && IsNeedle(q0, q1, q2, options.SpikeAspect, options.SpikeMinEdge)) { stats.RefusedSpike++; return false; }
+                        var cr = Vector3.Cross(q1 - q0, q2 - q0);
+                        if (origN != null && origN[ti] != Vector3.Zero)
+                        {
+                            float l = cr.Length();
+                            if (l <= 1e-12f || Vector3.Dot(cr / l, origN[ti]) < cosMaxDev) { stats.RefusedNormal++; return false; }
+                        }
+                        if (origUv != null && Math.Abs(origUv[ti]) > 1e-9)
+                        {
+                            int r0 = tv[ti * 3], r1 = tv[ti * 3 + 1], r2 = tv[ti * 3 + 2];
+                            double d = UvDensity(verts[r0].Uv, verts[r1].Uv, verts[r2].Uv, q0, q1, q2);
+                            double ratio = d / origUv[ti];
+                            if (!(ratio > 0) || ratio > options.MaxUvStretch || ratio < 1.0 / options.MaxUvStretch) { stats.RefusedUv++; return false; }
+                        }
+                    }
+                    fan.Add((q0, q1, q2));
                 }
+                if (keptMoved) newCount = fan.Count;
                 double worst = PointFanDistance(nodePos[b], fan, maxErr);
+                if (keptMoved) worst = Math.Max(worst, PointFanDistance(nodePos[a], fan, maxErr));
                 if (worst <= maxErr && absorbed[b] != null)
                     foreach (var p in absorbed[b])
+                    {
+                        worst = Math.Max(worst, PointFanDistance(p, fan, maxErr));
+                        if (worst > maxErr) break;
+                    }
+                if (worst <= maxErr && keptMoved && absorbed[a] != null)
+                    foreach (var p in absorbed[a])
                     {
                         worst = Math.Max(worst, PointFanDistance(p, fan, maxErr));
                         if (worst > maxErr) break;
@@ -541,6 +628,8 @@ namespace GTA5toMTA.Core.Mesh
                 // the other way: the new triangles' centres and edge middles stay near the surface they replace
                 oldFan.Clear();
                 foreach (int ti in nodeTris[b]) if (!tDead[ti]) oldFan.Add((nodePos[tn[ti * 3]], nodePos[tn[ti * 3 + 1]], nodePos[tn[ti * 3 + 2]]));
+                if (keptMoved)
+                    foreach (int ti in nodeTris[a]) if (!tDead[ti]) oldFan.Add((nodePos[tn[ti * 3]], nodePos[tn[ti * 3 + 1]], nodePos[tn[ti * 3 + 2]]));
                 for (int f = 0; f < newCount; f++)
                 {
                     var (q0, q1, q2) = fan[f];
@@ -1075,6 +1164,16 @@ namespace GTA5toMTA.Core.Mesh
             if (tn[tri * 3] == node) return tv[tri * 3];
             if (tn[tri * 3 + 1] == node) return tv[tri * 3 + 1];
             return tv[tri * 3 + 2];
+        }
+
+        private static Vector3 FaceNormal(Vector3[] pos, int[] tn, int tri)
+        {
+            var a = pos[tn[tri * 3]];
+            var b = pos[tn[tri * 3 + 1]];
+            var c = pos[tn[tri * 3 + 2]];
+            var cr = Vector3.Cross(b - a, c - a);
+            float l2 = cr.LengthSquared();
+            return l2 > 1e-24f ? cr / MathF.Sqrt(l2) : Vector3.Zero;
         }
 
         private static void AddEdgeConstraint(Quadric[] quadric, Vector3[] pos, int[] tn, int n0, int n1, int tri, double weight)

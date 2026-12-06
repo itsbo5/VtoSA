@@ -29,9 +29,10 @@ namespace GTA5toMTA.Core.Mesh
                 "bumpsampler", "bumpsampler_layer0", "bumpsampler_layer1", "bumpsampler_layer2", "bumpsampler_layer3",
                 "specsampler", "detailsampler", "environmentsampler", "dirtsampler", "lookupsampler", "heightsampler",
                 "tintpalettesampler", "distancemapsampler", "snowsampler", "noisesampler", "albedosampler",
-                "emissivemultiplier"
+                "emissivemultiplier", "dirtdecalmask"
             })
                 JenkIndex.Ensure(n);
+            GtaShaderNames.Register();
         }
 
         private static readonly string[] DiffuseColorKeys =
@@ -44,7 +45,8 @@ namespace GTA5toMTA.Core.Mesh
         public static MeshData ExtractStaticMesh(
             DrawableBase drawable,
             string fallbackName = "prop",
-            Config.TargetLodLevel targetLod = Config.TargetLodLevel.High)
+            Config.TargetLodLevel targetLod = Config.TargetLodLevel.High,
+            float decalLift = 0f)
         {
             if (drawable == null)
                 throw new ArgumentNullException(nameof(drawable));
@@ -87,6 +89,12 @@ namespace GTA5toMTA.Core.Mesh
                     var vdata = geom.VertexData;
                     int vCount = vdata.VertexCount;
                     if (vCount == 0) continue;
+                    if (result.Materials[matIndex].Decal == DecalKind.Invisible)
+                    {
+                        // lighting-only decal: SA would draw its texture as an opaque sheet
+                        result.SkippedDecalTriangles += geom.IndexBuffer.Indices.Length / 3;
+                        continue;
+                    }
 
                     var info = vdata.Info;
                     var posType = info.GetComponentType((int)VertexSemantics.Position);
@@ -101,6 +109,9 @@ namespace GTA5toMTA.Core.Mesh
                     if (colType != VertexComponentType.Nothing) anyColors = true;
 
                     int baseVertex = result.Vertices.Count;
+                    var decal = result.Materials[matIndex].Decal;
+                    float lift = decal == DecalKind.Colour || decal == DecalKind.Dirt ? decalLift : 0f;
+                    if (lift > 0f) result.LiftedDecalVertices += vCount;
                     for (int v = 0; v < vCount; v++)
                     {
                         var pos = ReadVec3(vdata, v, (int)VertexSemantics.Position, posType);
@@ -112,6 +123,7 @@ namespace GTA5toMTA.Core.Mesh
                             pos = Vector3.Transform(pos, boneMat);
                             norm = SafeNormalize(Vector3.TransformNormal(norm, boneMat));
                         }
+                        if (lift > 0f) pos += norm * lift;   // decal: SA has no depth bias
                         var uv = uvType != VertexComponentType.Nothing
                             ? ReadVec2(vdata, v, (int)VertexSemantics.TexCoord0, uvType)
                             : Vector2.Zero;
@@ -292,6 +304,7 @@ namespace GTA5toMTA.Core.Mesh
                            combined.Contains("glass") ||
                            combined.Contains("decal") ||
                            combined.Contains("foliage");
+            mat.Decal = ClassifyDecal(combined);
 
             mat.IsTwoSided = combined.Contains("twosided") ||
                              combined.Contains("2sided") ||
@@ -321,6 +334,11 @@ namespace GTA5toMTA.Core.Mesh
                     if (TryExtractVec4(param.Data, out var em) && em.X > 0f && !float.IsNaN(em.X))
                         mat.EmissiveMultiplier = em.X;
                 }
+                else if (param.DataType == 1 && hashName == "dirtdecalmask")
+                {
+                    if (TryExtractVec4(param.Data, out var dm) && !float.IsNaN(dm.X + dm.Y + dm.Z + dm.W))
+                        mat.DecalMask = new Vector4(dm.X, dm.Y, dm.Z, dm.W);
+                }
                 else if (param.DataType == 1 && DiffuseColorKeys.Any(k => hashName.Contains(k)))
                 {
                     if (TryExtractVec4(param.Data, out var c))
@@ -347,6 +365,17 @@ namespace GTA5toMTA.Core.Mesh
                 mat.DiffuseColor = new RgbaColor(255, 255, 255, c.A);
             }
             return mat;
+        }
+
+        /// <summary>GTA V decal family from the shader name and file name (lowercase).</summary>
+        public static DecalKind ClassifyDecal(string shaderNames)
+        {
+            string s = (shaderNames ?? "").ToLowerInvariant();
+            if (!s.Contains("decal")) return DecalKind.None;
+            if (s.Contains("decal_normal_only") || s.Contains("decal_shadow_only") || s.Contains("decal_amb_only") || s.Contains("decal_spec_only"))
+                return DecalKind.Invisible;
+            if (s.Contains("decal_dirt")) return DecalKind.Dirt;
+            return DecalKind.Colour;
         }
 
         /// <summary>

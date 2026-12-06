@@ -62,6 +62,17 @@ namespace GTA5toMTA.Core.Config
         Rgba8888
     }
 
+    /// <summary>Controls GTA:SA vehicle reflection / specular shine across paint, chrome, and glass.</summary>
+    public enum VehicleGlossPreset
+    {
+        Factory,
+        Matte,
+        Satin,
+        Glossy,
+        Showroom,
+        Custom
+    }
+
     /// <summary>Vehicle triangle budgets, counted as triangles in the DFF (damaged copies and extra wheels included).</summary>
     public enum DecimationPreset
     {
@@ -121,7 +132,24 @@ namespace GTA5toMTA.Core.Config
         public int PolyBudget { get; set; } = 0;
         public TargetLodLevel TargetLod { get; set; } = TargetLodLevel.High;
         public VehicleConversionMode VehicleMode { get; set; } = VehicleConversionMode.Auto;
+        public VehicleGlossPreset VehicleGloss { get; set; } = VehicleGlossPreset.Factory;
+        /// <summary>Optional direct paint reflection override (0..1, null = use VehicleGloss preset/profile).</summary>
+        public float? VehicleReflectionIntensity { get; set; }
+        /// <summary>Optional specular highlight override (0..1.5, null = use VehicleGloss preset/profile).</summary>
+        public float? VehicleSpecularIntensity { get; set; }
+        /// <summary>Optional MatFX env-map intensity override (0..2.0, null = use VehicleGloss preset/profile).</summary>
+        public float? VehicleEnvMapIntensity { get; set; }
+        public float? VehicleChromeReflection { get; set; }
+        public float? VehicleGlassReflection { get; set; }
+        /// <summary>Drop completely occluded hidden faces when simplifying a vehicle to save triangles without distortion.</summary>
+        public bool CullHiddenVehicleFacesOnSimplify { get; set; } = true;
+        /// <summary>When simplifying/optimizing vehicles, cap interior/tire/utility textures to 512px to trim TXD size while keeping paint/livery crisp.</summary>
+        public bool CompactVehicleTextures { get; set; } = false;
+        /// <summary>Optional extra folders searched recursively for missing/shared .ytd texture packs.</summary>
+        public string[] SharedYtdDirectories { get; set; } = Array.Empty<string>();
         public bool EmbedVehicleCollision { get; set; } = true;
+        /// <summary>When converting Assetto Corsa packages containing an FMOD .bank audio file, extract key engine/turbo/horn loops and wire MTA client sounds.</summary>
+        public bool IncludeVehicleSounds { get; set; } = false;
         public bool ExportVehicle2dfxLights { get; set; } = true;
         public CollisionMode CollisionMode { get; set; } = CollisionMode.YbnOrAuto;
         public PivotMode PivotMode { get; set; } = PivotMode.Keep;
@@ -226,6 +254,12 @@ namespace GTA5toMTA.Core.Config
         /// doorway stays open. Openings in the shell are never filled.
         /// </summary>
         public float DoorwayMinWidth { get; set; } = 0.7f;
+        /// <summary>
+        /// GTA V decals (road markings, tyre marks, overlays) are drawn with a depth bias; SA has none, so a decal a
+        /// fraction of a millimetre above the floor flickers. Decal vertices are moved this far (metres) along their
+        /// normal. 0 = off. Every decal moves by the same amount, so stacked decals keep their order.
+        /// </summary>
+        public float DecalLift { get; set; } = 0.006f;
         /// <summary>Write &lt;name&gt;.col.obj next to each .col for checking the collision in a 3D viewer.</summary>
         public bool WriteCollisionPreview { get; set; } = true;
         /// <summary>Use loose .ybn files that belong to no model (map collision, world space) in merged YMAP chunks.</summary>
@@ -413,10 +447,22 @@ namespace GTA5toMTA.Core.Config
             if (sizeErrors.Count > 0) throw new ArgumentException(string.Join("; ", sizeErrors));
             if (ScaleFactor <= 0f || float.IsNaN(ScaleFactor) || float.IsInfinity(ScaleFactor))
                 throw new ArgumentOutOfRangeException(nameof(ScaleFactor), "ScaleFactor must be a finite positive number.");
+            if (DecalLift < 0f || DecalLift > 0.1f || float.IsNaN(DecalLift))
+                throw new ArgumentOutOfRangeException(nameof(DecalLift), "DecalLift must be between 0 and 0.1 metres.");
             if (NightLightScale < 0.05f || NightLightScale > 1.0f || float.IsNaN(NightLightScale))
                 NightLightScale = Math.Max(0.05f, Math.Min(1.0f, float.IsNaN(NightLightScale) ? 0.45f : NightLightScale));
             if (YmapMergeTargetChunks < 1 || YmapMergeTargetChunks > 16)
                 YmapMergeTargetChunks = Math.Max(1, Math.Min(16, YmapMergeTargetChunks));
+            if (VehicleReflectionIntensity.HasValue)
+                VehicleReflectionIntensity = Math.Clamp(VehicleReflectionIntensity.Value, 0f, 1f);
+            if (VehicleSpecularIntensity.HasValue)
+                VehicleSpecularIntensity = Math.Clamp(VehicleSpecularIntensity.Value, 0f, 1.5f);
+            if (VehicleEnvMapIntensity.HasValue)
+                VehicleEnvMapIntensity = Math.Clamp(VehicleEnvMapIntensity.Value, 0f, 2f);
+            if (VehicleChromeReflection.HasValue)
+                VehicleChromeReflection = Math.Clamp(VehicleChromeReflection.Value, 0f, 1f);
+            if (VehicleGlassReflection.HasValue)
+                VehicleGlassReflection = Math.Clamp(VehicleGlassReflection.Value, 0f, 0.5f);
         }
 
         public string ComputeFingerprint()

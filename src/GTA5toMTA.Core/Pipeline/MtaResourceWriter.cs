@@ -224,6 +224,9 @@ local function loadModel(dffPath, txd, colPath, alpha, fixedId)
         end
         models[#models + 1] = id
     end
+    -- engineRequestModel(""object"") copies model 1337 (a breakable, movable street bin) with its object.dat
+    -- physics: map parts would break, fall over or be pushed. -1 = no physics group (MTA 1.6.0 r22485 and later).
+    pcall(engineSetModelPhysicalPropertiesGroup, id, -1)
     if txd then
         engineImportTXD(txd, id)
     end
@@ -238,6 +241,12 @@ local function loadModel(dffPath, txd, colPath, alpha, fixedId)
         outputDebugString(""could not load "" .. dffPath, 1)
     end
     return id
+end
+
+-- Map parts are buildings: never broken, moved or knocked over (also on MTA builds without physics group -1).
+local function makeStatic(obj)
+    setObjectBreakable(obj, false)
+    setElementFrozen(obj, true)
 end
 
 local function placeChunks()
@@ -258,13 +267,17 @@ local function placeChunks()
             local spots = c.inst or { { c.x, c.y, c.z, 0 } }
             for _, p in ipairs(spots) do
                 local hd = createObject(hdId, p[1], p[2], p[3], 0, 0, p[4])
-                if hd and not c.col then
-                    -- no COL of its own: it would keep the collision of the model engineRequestModel copied
-                    setElementCollisionsEnabled(hd, false)
+                if hd then
+                    makeStatic(hd)
+                    if not c.col then
+                        -- no COL of its own: it would keep the collision of the model engineRequestModel copied
+                        setElementCollisionsEnabled(hd, false)
+                    end
                 end
                 if lodId then
                     local lo = createObject(lodId, p[1], p[2], p[3], 0, 0, p[4], true)
                     if lo then
+                        makeStatic(lo)
                         setElementCollisionsEnabled(lo, false) -- the HD object (or none) carries the collision
                     end
                     if hd and lo then

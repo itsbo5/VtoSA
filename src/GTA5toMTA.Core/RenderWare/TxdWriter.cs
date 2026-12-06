@@ -36,6 +36,7 @@ namespace GTA5toMTA.Core.RenderWare
 
         public static void WriteFile(string outputPath, IReadOnlyList<ConvertedTexture> textures)
         {
+            textures = Vehicles.VehicleEditorOverrides.Current?.ApplyCustomTexturesToList(textures) ?? textures;
             var dir = Path.GetDirectoryName(outputPath);
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
             File.WriteAllBytes(outputPath, Build(textures));
